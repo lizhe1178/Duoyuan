@@ -1,0 +1,844 @@
+<?php
+/* 获取主题当前版本号：唯一来源是主题根目录 index.php 头部注释里的 @version */
+function _getVersion()
+{
+  static $cache = null;
+  if (null !== $cache) return $cache;
+  $cache = '1.3.0';
+  $file = dirname(__DIR__) . '/index.php';
+  if (is_file($file)) {
+    $head = (string) @file_get_contents($file, false, null, 0, 1200);
+    if (preg_match('#@version\s+([0-9]+(?:\.[0-9]+)*)#i', $head, $m)) {
+      $cache = $m[1];
+    }
+  }
+  return $cache;
+};
+
+/* 获取主题名称 */
+function _getThemeName()
+{
+  return "多元主题";
+};
+
+/* 读取多元外观设置（带默认值，兼容主题启用后新增字段读到 null 的情况） */
+function _getMultiOption($name, $default = '')
+{
+  $value = Helper::options()->{$name};
+  return ($value === null || $value === '') ? $default : $value;
+};
+
+/* 汇总多元外观变量（config.php 与 public/multi.php 共用，避免跨文件作用域问题） */
+function _getMultiVars()
+{
+  $colors = array(
+    'azure' => '#2563eb',
+    'bamboo' => '#2f9e6e',
+    'sunset' => '#f97316',
+    'rose' => '#ec4899',
+    'violet' => '#7c5cff',
+    'ink' => '#4b5563',
+  );
+  $scheme = _getMultiOption('JDY_ColorScheme', 'joe');
+  $main = trim((string) _getMultiOption('JDY_MainColor', ''));
+  $theme = '';
+  if ($scheme === 'custom') {
+    /* 选「自定义」时才用自定义主色，避免主色常驻把配色方案吃掉 */
+    if ($main !== '' && preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $main)) {
+      $theme = $main;
+    }
+  } elseif (isset($colors[$scheme])) {
+    $theme = $colors[$scheme];
+  }
+
+  $radiusMap = array(
+    'small' => array('4px', '3px'),
+    'medium' => array('8px', '4px'),
+    'large' => array('14px', '8px'),
+    'pill' => array('20px', '14px'),
+  );
+  $radiusKey = _getMultiOption('JDY_Radius', 'medium');
+  $radius = isset($radiusMap[$radiusKey]) ? $radiusMap[$radiusKey] : $radiusMap['medium'];
+
+  $width = (int) _getMultiOption('JDY_ContentWidth', '1140');
+  if ($width < 960 || $width > 1600) $width = 1140;
+
+  $font = (int) _getMultiOption('JDY_FontSize', '15');
+  if ($font < 13 || $font > 20) $font = 15;
+
+  $layout = _getMultiOption('JDY_ListLayout', 'default');
+  if (!in_array($layout, array('default', 'grid', 'minimal', 'forum', 'store'), true)) $layout = 'default';
+
+  $glass = _getMultiOption('JDY_Glass', 'off') === 'on';
+
+  $classes = '';
+  if ($layout === 'grid') {
+    $classes .= ' duy-layout-grid';
+  } elseif ($layout === 'minimal') {
+    $classes .= ' duy-layout-min';
+  } elseif ($layout === 'forum') {
+    $classes .= ' duy-layout-forum';
+  } elseif ($layout === 'store') {
+    $classes .= ' duy-layout-store';
+  }
+  if ($glass) {
+    $classes .= ' duy-glass';
+  }
+
+  return array(
+    'theme' => $theme,
+    'radiusWrap' => $radius[0],
+    'radiusInner' => $radius[1],
+    'width' => $width,
+    'font' => $font,
+    'layout' => $layout,
+    'glass' => $glass,
+    'night' => _getMultiOption('JDY_NightMode', 'auto'),
+    'classes' => trim($classes),
+  );
+};
+
+/* 获取资源路径 */
+function _getAssets($assets, $type = true)
+{
+  $assetsURL = "";
+  // 是否本地化资源
+  if (Helper::options()->JAssetsURL) {
+    $assetsURL = Helper::options()->JAssetsURL . '/' . $assets;
+  } else {
+    $assetsURL = Helper::options()->themeUrl . '/' . $assets;
+  }
+  if ($type) echo $assetsURL;
+  else return  $assetsURL;
+}
+
+/* 判断是否是手机 */
+function _isMobile()
+{
+  if (isset($_SERVER['HTTP_X_WAP_PROFILE']))
+    return true;
+  if (isset($_SERVER['HTTP_VIA'])) {
+    return stristr($_SERVER['HTTP_VIA'], "wap") ? true : false;
+  }
+  if (isset($_SERVER['HTTP_USER_AGENT'])) {
+    $clientkeywords = array('nokia', 'sony', 'ericsson', 'mot', 'samsung', 'htc', 'sgh', 'lg', 'sharp', 'sie-', 'philips', 'panasonic', 'alcatel', 'lenovo', 'iphone', 'ipod', 'blackberry', 'meizu', 'android', 'netfront', 'symbian', 'ucweb', 'windowsce', 'palm', 'operamini', 'operamobi', 'openwave', 'nexusone', 'cldc', 'midp', 'wap', 'mobile');
+    if (preg_match("/(" . implode('|', $clientkeywords) . ")/i", strtolower($_SERVER['HTTP_USER_AGENT'])))
+      return true;
+  }
+  if (isset($_SERVER['HTTP_ACCEPT'])) {
+    if ((strpos($_SERVER['HTTP_ACCEPT'], 'vnd.wap.wml') !== false) && (strpos($_SERVER['HTTP_ACCEPT'], 'text/html') === false || (strpos($_SERVER['HTTP_ACCEPT'], 'vnd.wap.wml') < strpos($_SERVER['HTTP_ACCEPT'], 'text/html')))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* 根据评论agent获取浏览器类型 */
+function _getAgentBrowser($agent)
+{
+  if (preg_match('/MSIE\s([^\s|;]+)/i', $agent, $regs)) {
+    $outputer = 'Internet Explore';
+  } else if (preg_match('/FireFox\/([^\s]+)/i', $agent, $regs)) {
+    $outputer = 'FireFox';
+  } else if (preg_match('/Maxthon([\d]*)\/([^\s]+)/i', $agent, $regs)) {
+    $outputer = 'MicroSoft Edge';
+  } else if (preg_match('#360([a-zA-Z0-9.]+)#i', $agent, $regs)) {
+    $outputer = '360 Fast Browser';
+  } else if (preg_match('/Edge([\d]*)\/([^\s]+)/i', $agent, $regs)) {
+    $outputer = 'MicroSoft Edge';
+  } else if (preg_match('/UC/i', $agent)) {
+    $outputer = 'UC Browser';
+  } else if (preg_match('/QQ/i', $agent, $regs) || preg_match('/QQ Browser\/([^\s]+)/i', $agent, $regs)) {
+    $outputer = 'QQ Browser';
+  } else if (preg_match('/UBrowser/i', $agent, $regs)) {
+    $outputer = 'UC Browser';
+  } else if (preg_match('/Opera[\s|\/]([^\s]+)/i', $agent, $regs)) {
+    $outputer = 'Opera';
+  } else if (preg_match('/Chrome([\d]*)\/([^\s]+)/i', $agent, $regs)) {
+    $outputer = 'Google Chrome';
+  } else if (preg_match('/safari\/([^\s]+)/i', $agent, $regs)) {
+    $outputer = 'Safari';
+  } else {
+    $outputer = 'Google Chrome';
+  }
+  echo $outputer;
+}
+
+/* 根据评论agent获取设备类型 */
+function _getAgentOS($agent)
+{
+  $os = "Linux";
+  if (preg_match('/win/i', $agent)) {
+    if (preg_match('/nt 6.0/i', $agent)) {
+      $os = 'Windows Vista';
+    } else if (preg_match('/nt 6.1/i', $agent)) {
+      $os = 'Windows 7';
+    } else if (preg_match('/nt 6.2/i', $agent)) {
+      $os = 'Windows 8';
+    } else if (preg_match('/nt 6.3/i', $agent)) {
+      $os = 'Windows 8.1';
+    } else if (preg_match('/nt 5.1/i', $agent)) {
+      $os = 'Windows XP';
+    } else if (preg_match('/nt 10.0/i', $agent)) {
+      $os = 'Windows 10';
+    } else {
+      $os = 'Windows X64';
+    }
+  } else if (preg_match('/android/i', $agent)) {
+    if (preg_match('/android 9/i', $agent)) {
+      $os = 'Android Pie';
+    } else if (preg_match('/android 8/i', $agent)) {
+      $os = 'Android Oreo';
+    } else {
+      $os = 'Android';
+    }
+  } else if (preg_match('/ubuntu/i', $agent)) {
+    $os = 'Ubuntu';
+  } else if (preg_match('/linux/i', $agent)) {
+    $os = 'Linux';
+  } else if (preg_match('/iPhone/i', $agent)) {
+    $os = 'iPhone';
+  } else if (preg_match('/mac/i', $agent)) {
+    $os = 'MacOS';
+  } else if (preg_match('/fusion/i', $agent)) {
+    $os = 'Android';
+  } else {
+    $os = 'Linux';
+  }
+  echo $os;
+}
+
+/* 获取全局懒加载图 */
+function _getLazyload($type = true)
+{
+  if ($type) echo Helper::options()->JLazyload;
+  else return Helper::options()->JLazyload;
+}
+
+/* 获取头像懒加载图 */
+function _getAvatarLazyload($type = true)
+{
+  $str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQCAMAAAC5zwKfAAAC/VBMVEUAAAD87++g2veg2ff++fmg2feg2fb75uag2fag2fag2fag2fag2feg2vah2fef2POg2feg2vag2fag2fag2fag2fag2vah2fag2vb7u3Gg2fag2fb0tLSg2fb3vHig2ff0s7P2wMD0s7Og2fXzs7Pzs7Of2fWh2veh2vf+/v7///+g2vf9/f2e1/ag2fSg2/mg3PT3r6+30tSh2fb+0Hj76ev4u3P6u3K11dr60H3UyKr+/v766On80Hz49vj2xcXm5u3z0IfUx6v2u7vazKTn0pfi6PKg2fbztLT///+g2faf2fag2vf///+g2feg2fe63O6l3vb///+g2fb80Kb8um+x1uD80Hv86er+0Hf73tb0s7P10YX/0Hiq2Or+/v6g2vbe0qL60YT+/v6y1NzuvoS20dSz09ru0Y6z3fTI1MDbxp+h2fag2fb////O4PDuv4XA3/LOz7bh06Du0o/1t7ex3PP+/v6h2ffSzrLdxZ3s5u3/2qag2fb7+/z40NCg2fb9/f2f2PWf2PX0tLT+/v70s7P+/v7M7Pyf1/b1s7P////zs7P0tbWZ2fL20dH+/v7+0Hep2vWl2O+x2/P+/v641tbI1b7C1cf8xpCz0tj1wMD1x8fTya392KPo0ZT56ez4vXbN1bn26Orh0p3x8/jbxZ/CzcT8xo7327DV1tHt0Y7u8/n759661tLyy6L049710IK8z870s7PX1a3xvX/y6OzA1cvBzsXI1cG30dP+38D73Mn/0oX3ysrpwYzv5+zo0pXv5+zH4PDW4e/n5O3+/v786+vN4vP9/f30s7P9/f2f2fSu0er//Pzgu8X///+4zOD////z8/OW0vCq1f+g2fb86er0s7P+z3f8um/+/v72xcX948ym2O/85+T839D8v3v86ej54eH828X+3Kz80qz8w4T8u3Oq2/Wq1ees2Ob64OCx1d/F2N785tv529v94MH82b/1vb382bj93LD91pf91ZH+04b+0X2p2er+2aH8zJ78yZX8yJU3IRXQAAAA1nRSTlMA8PbEz5vhv1X6Y0wzrX9A8/DJt6mHsnH98uzo4NzY19DJwKGAf3tpZmVVSD86LysgIP787ejn4uHf29jW1M3MysnHxcK+vbywn5ONg39wW0AlIBr8+/f29PTx7+rm5eTj4+Df29nX1tLR0dHQz8zKyMXFxcPCwL+9u7u5t7KsqaObmH1wbWBcVVJQSUAwFA34+Pbz8vHx8O7u7ero6Ofl4ODf3t7d3Nvb2djY19fU1NLS0M/NzcrJycjHx8LCwcHAwL68uraxr5SSkId4X1NTNTItFREGybAGmgAABQNJREFUWMOl13N0HEEcwPFp2lzTpElq20jTpLZt27Zt27Zt27b7m9vbpqlt+3Xvdvd2ZncWufv+e+993t7saJFJ0wL8M1UKjJ4yTpyU0QMrZfIPmIa8qLZ/edBU3r+2Z1pY5qGg09DMYVHmsicCwxJljxIXnABMSxBsmcsxAiw1IoclLtQXLOcbau75tYAo1MLPzMsEUSyTsZceolx6Iy86eFB0fS8ZeFQyPS85eFhythcfPC4+y0sIXpRQ6yUGr0qs9vzBy/xpLwC8LsDghXj/YvzApJdgHrmsB4BuzfaXKVkwT6u6+VL1KNXOEBygeNVBrwJlm3LOlj13OEtV6r6BWN10Cc/rwEl9rOMQy1fIYFGbTZk9Mzm5iEYOubYFTKdOPPa/LckpvccP3WLSUnpgPOkIAVb1CnJEGP9xKHXWE8VDpgowekt5PzD+5CDSG8gqLrALaHvdhCP7hnHkQ1Jcyga7OL3YwGgNR/UUY1yHBOvmYouxdbatBRzdRwF84CBrq7+NpQZN91vR3s9HWOifw3wYUyOUE7St4uh+Y6x5xHzALCeaCNo2q8AI7OoZJbJHcSLKDJp+cepXIhb5nATXMcHMKAg0zedUc0buATl1kjLBIOQLmlqqn08RXxAic+PxRYyL5XLS+4rJnhD/+hXzIsraGYhV8j0C00U+kx7yxd937P3BBprqu5fw10dY04Mnn748exKJMRO0oVhA16l3h40u8ef3L5HYqO2DetXTgLGQD1CVFajDOCIi4j02a6HDkb+NGvRR3ZA4Z0OwlcQtd5Hm3pRSO2GOWvKKiLNRNXlSoq7kLsi5arjVCniEuXt3pU68Thxn/T9vEMGVqpOPWinysVTUgrfDIdVetVKygFIeGTxhDm6SwYEUmIU8AZpxUgN7mnqnIL8EHqfPAPKmflDy8syGwSZe3n4wSAJTUfd36ibXWwJPAtiKGINnANo4pHKTdzrqLrxT9PqAUD9D7ywIHUgqgu2omzF5qDR0eWXB1WkDb7W4XneJw1iGPFLIu9c2J9dU+DkJOCunP4A2EGu/1wn2UN+/RoNYH2G+9PIRPBGEnnnZXom4irA+lSAeArnRiHF1SOIe5DklGNyK7kCV6+2r+8qkYX2C5iZ2yI6DG9BcgxIvLXyYBtNbpAASZDllAj3a130WGBWMpAIpkNpyEwTVrnmh3Ja1xYoVG3atFgqtVl7fC2R/9vj4EFz2kKojeaL+VW/FrhTH/NNnFBP0rZExBq/pfMabVeKyvFFIKcxGgNIYpr6asbFdAh9/XlxRBmPaG2cMDdR6tjACJDexONLjXU9ht8vgG3sK1NoN2u27p1bTgFkQVaAK9Btutysg/jA8K6+AQuP8NG+ErqaNAoOz3ZNBORpMN5YWbTWRKvfvcV0erwKbt6bBvvz4YPrLUVNCBQzKxtPg48/pkBrkswWRd2tGCWQwdY3CIki9FBoszfOFa8R1z1fEzFecNlC9Iq8C8YfHvAbkR1ZzH3U6VRaveJN5AqSiQX6yuJVWRrq5RiWgmwJG09bI7iwtL9QtQLwFG5QYIN54XgbZKSCf1QaxsiPDYkPl/tbBYVfi3UEm3Z3AWwfnTkDmjbUEFuddVUUWylrYKtg8K7LU7cszLIEXpyOr1arILzEGj/HnQswUmgyZeimNnpZmTHjIDeRB4WMYZoVx4ciLwqdMypChQroUwmOlq5Ahw6QpZuP2HxxXd11eM9wcAAAAAElFTkSuQmCC";
+  if ($type) echo $str;
+  else return $str;
+}
+
+/* 查询文章浏览量 */
+function _getViews($item, $type = true)
+{
+  $db = Typecho_Db::get();
+  $result = $db->fetchRow($db->select('views')->from('table.contents')->where('cid = ?', $item->cid))['views'];
+  if ($type) echo number_format($result);
+  else return number_format($result);
+}
+
+/* 查询文章点赞量 */
+function _getAgree($item, $type = true)
+{
+  $db = Typecho_Db::get();
+  $result = $db->fetchRow($db->select('agree')->from('table.contents')->where('cid = ?', $item->cid))['agree'];
+  if ($type) echo number_format($result);
+  else return number_format($result);
+}
+
+/* 页面开始计时 */
+function _startCountTime()
+{
+  global $timeStart;
+  $mTime     = explode(' ', microtime());
+  $timeStart = $mTime[1] + $mTime[0];
+  return true;
+}
+
+/* 页面结束计时 */
+function _endCountTime($precision = 3)
+{
+  global $timeStart, $timeEnd;
+  $mTime     = explode(' ', microtime());
+  $timeEnd   = $mTime[1] + $mTime[0];
+  $timeTotal = number_format($timeEnd - $timeStart, $precision);
+  echo $timeTotal < 1 ? $timeTotal * 1000 . 'ms' : $timeTotal . 's';
+}
+
+
+/* 通过邮箱生成头像地址 */
+function _getAvatarByMail($mail)
+{
+  $gravatarsUrl = Helper::options()->JCustomAvatarSource ? Helper::options()->JCustomAvatarSource : 'https://gravatar.helingqi.com/wavatar/';
+  $mailLower = strtolower($mail);
+  $md5MailLower = md5($mailLower);
+  $qqMail = str_replace('@qq.com', '', $mailLower);
+  if (strstr($mailLower, "qq.com") && is_numeric($qqMail) && strlen($qqMail) < 11 && strlen($qqMail) > 4) {
+    echo 'https://thirdqq.qlogo.cn/g?b=qq&nk=' . $qqMail . '&s=100';
+  } else {
+    echo $gravatarsUrl . $md5MailLower . '?d=mm';
+  }
+};
+
+/* 获取侧边栏随机一言 */
+function _getAsideAuthorMotto()
+{
+  $JMottoRandom = explode("\r\n", Helper::options()->JAside_Author_Motto);
+  echo $JMottoRandom[array_rand($JMottoRandom, 1)];
+}
+
+/* 获取文章摘要 */
+function _getAbstract($item, $type = true)
+{
+  $abstract = "";
+  if ($item->password) {
+    $abstract = "加密文章，请前往内页查看详情";
+  } else {
+    if ($item->fields->abstract) {
+      $abstract = $item->fields->abstract;
+    } else {
+      $abstract = strip_tags($item->excerpt);
+      if (strpos($abstract, '{hide') !== false) {
+        $abstract = preg_replace('/{hide[^}]*}([\s\S]*?){\/hide}/', '隐藏内容，请前往内页查看详情', $abstract);
+      }
+    }
+  }
+  if ($abstract === '') $abstract = "暂无简介";
+  if ($type) echo $abstract;
+  else return $abstract;
+}
+
+/* 获取列表缩略图 */
+function _getThumbnails($item)
+{
+  $result = [];
+  $pattern = '/\<img.*?src\=\"(.*?)\"[^>]*>/i';
+  $patternMD = '/\!\[.*?\]\((http(s)?:\/\/.*?(jpg|jpeg|gif|png|webp))/i';
+  $patternMDfoot = '/\[.*?\]:\s*(http(s)?:\/\/.*?(jpg|jpeg|gif|png|webp))/i';
+  /* 如果填写了自定义缩略图，则优先显示填写的缩略图 */
+  if ($item->fields->thumb) {
+    $fields_thumb_arr = explode("\r\n", $item->fields->thumb);
+    foreach ($fields_thumb_arr as $list) $result[] = $list;
+  }
+  /* 如果匹配到正则，则继续补充匹配到的图片 */
+  if (preg_match_all($pattern, $item->content, $thumbUrl)) {
+    foreach ($thumbUrl[1] as $list) $result[] = $list;
+  }
+  if (preg_match_all($patternMD, $item->content, $thumbUrl)) {
+    foreach ($thumbUrl[1] as $list) $result[] = $list;
+  }
+  if (preg_match_all($patternMDfoot, $item->content, $thumbUrl)) {
+    foreach ($thumbUrl[1] as $list) $result[] = $list;
+  }
+  /* 如果上面的数量不足3个，则直接补充3个随即图进去 */
+  if (sizeof($result) < 3) {
+    $custom_thumbnail = Helper::options()->JThumbnail;
+    /* 将for循环放里面，减少一次if判断 */
+    if ($custom_thumbnail) {
+      $custom_thumbnail_arr = explode("\r\n", $custom_thumbnail);
+      for ($i = 0; $i < 3; $i++) {
+        $result[] = $custom_thumbnail_arr[array_rand($custom_thumbnail_arr, 1)] . "?key=" . mt_rand(0, 1000000);
+      }
+    } else {
+      for ($i = 0; $i < 3; $i++) {
+        $result[] = _getAssets('assets/thumb/' . rand(1, 42) . '.jpg', false);
+      }
+    }
+  }
+  return $result;
+}
+
+
+
+/* 获取父级评论 */
+function _getParentReply($parent)
+{
+  if ($parent !== "0") {
+    $db = Typecho_Db::get();
+    $commentInfo = $db->fetchRow($db->select('author')->from('table.comments')->where('coid = ?', $parent));
+    $parentAuthor = is_array($commentInfo) && isset($commentInfo['author']) ? $commentInfo['author'] : '';
+    if ($parentAuthor === '') return;
+    echo '<div class="parent"><span style="vertical-align: 1px;">@</span> ' . $parentAuthor . '</div>';
+  }
+}
+
+/* 获取侧边栏作者随机文章 */
+function _getAsideAuthorNav()
+{
+  if (Helper::options()->JAside_Author_Nav && Helper::options()->JAside_Author_Nav !== "off") {
+    $limit = Helper::options()->JAside_Author_Nav;
+    $db = Typecho_Db::get();
+    $prefix = $db->getPrefix();
+    $sql = "SELECT * FROM `{$prefix}contents` WHERE cid >= (SELECT floor( RAND() * ((SELECT MAX(cid) FROM `{$prefix}contents`)-(SELECT MIN(cid) FROM `{$prefix}contents`)) + (SELECT MIN(cid) FROM `{$prefix}contents`))) and type='post' and status='publish' and (password is NULL or password='') ORDER BY cid LIMIT $limit";
+    $result = $db->query($sql);
+    if ($result instanceof Traversable) {
+      foreach ($result as $item) {
+        $item = Typecho_Widget::widget('Widget_Abstract_Contents')->push($item);
+        $title = htmlspecialchars($item['title']);
+        $permalink = $item['permalink'];
+        echo "
+						<li class='item'>
+							<a class='link' href='{$permalink}' title='{$title}'>{$title}</a>
+							<svg class='icon' viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg' width='16' height='16'><path d='M448.12 320.331a30.118 30.118 0 0 1-42.616-42.586L552.568 130.68a213.685 213.685 0 0 1 302.2 0l38.552 38.551a213.685 213.685 0 0 1 0 302.2L746.255 618.497a30.118 30.118 0 0 1-42.586-42.616l147.034-147.035a153.45 153.45 0 0 0 0-217.028l-38.55-38.55a153.45 153.45 0 0 0-216.998 0L448.12 320.33zM575.88 703.67a30.118 30.118 0 0 1 42.616 42.586L471.432 893.32a213.685 213.685 0 0 1-302.2 0l-38.552-38.551a213.685 213.685 0 0 1 0-302.2l147.065-147.065a30.118 30.118 0 0 1 42.586 42.616L173.297 595.125a153.45 153.45 0 0 0 0 217.027l38.55 38.551a153.45 153.45 0 0 0 216.998 0L575.88 703.64zm-234.256-63.88L639.79 341.624a30.118 30.118 0 0 1 42.587 42.587L384.21 682.376a30.118 30.118 0 0 1-42.587-42.587z'/></svg>
+						</li>
+					";
+      }
+    }
+  }
+}
+
+function _curl($url)
+{
+  $ch = curl_init();
+  curl_setopt($ch, CURLOPT_URL, $url);
+  curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+  curl_setopt($ch, CURLOPT_NOSIGNAL, 1);
+  curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, 3000);
+  curl_setopt($ch, CURLOPT_TIMEOUT_MS, 3000);
+  if (strpos($url, 'https') !== false) {
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+  }
+  curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.190 Safari/537.36');
+  $result = curl_exec($ch);
+  curl_close($ch);
+  return $result;
+}
+
+/* 判断敏感词是否在字符串内 */
+function _checkSensitiveWords($words_str, $str)
+{
+  $words = explode("||", $words_str);
+  if (empty($words)) {
+    return false;
+  }
+  foreach ($words as $word) {
+    if (false !== strpos($str, trim($word))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* 多元主题：兜底补齐 views / agree 字段（首次启用、尚未打开设置页时也不会因缺字段而报错） */
+function _ensureMultiColumns()
+{
+  static $checked = false;
+  if ($checked) return;
+  $checked = true;
+
+  try {
+    $db = Typecho_Db::get();
+    $prefix = $db->getPrefix();
+
+    if (_multiColumnsReady($db)) return;
+
+    /* 字段缺失：逐个尝试补列，已存在时数据库会报错，忽略即可 */
+    foreach (array('views', 'agree') as $column) {
+      try {
+        $db->query('ALTER TABLE `' . $prefix . 'contents` ADD `' . $column . '` INT DEFAULT 0');
+      } catch (Throwable $e) {
+      }
+    }
+  } catch (Throwable $e) {
+  }
+}
+
+/* 多元主题：探测 contents 表是否已具备 views / agree 字段 */
+function _multiColumnsReady($db)
+{
+  /* 有数据时直接看取回的字段（最可靠，且不依赖数据库方言） */
+  try {
+    $row = $db->fetchRow($db->select()->from('table.contents')->page(1, 1));
+  } catch (Throwable $e) {
+    return false;
+  }
+
+  if (is_array($row) && $row) {
+    return array_key_exists('views', $row) && array_key_exists('agree', $row);
+  }
+
+  /* 空表时看不到字段，按数据库类型直接读表结构
+     （注意：SQLite 会把不存在的 "列名" 当字符串返回而不报错，所以不能靠试查字段来判断） */
+  $prefix = $db->getPrefix();
+  $adapter = method_exists($db, 'getAdapterName') ? strtolower((string) $db->getAdapterName()) : '';
+
+  try {
+    if (false !== strpos($adapter, 'sqlite')) {
+      $names = array();
+      foreach ($db->fetchAll('PRAGMA table_info(`' . $prefix . 'contents`)') as $column) {
+        $names[] = strtolower($column['name']);
+      }
+      return in_array('views', $names, true) && in_array('agree', $names, true);
+    }
+
+    if (false !== strpos($adapter, 'mysql')) {
+      $names = array();
+      foreach ($db->fetchAll('SHOW COLUMNS FROM `' . $prefix . 'contents`') as $column) {
+        $names[] = strtolower($column['Field']);
+      }
+      return in_array('views', $names, true) && in_array('agree', $names, true);
+    }
+
+    if (false !== strpos($adapter, 'pgsql')) {
+      $names = array();
+      $rows = $db->fetchAll("SELECT column_name FROM information_schema.columns WHERE table_name = '"
+        . $prefix . "contents'");
+      foreach ($rows as $column) {
+        $names[] = strtolower($column['column_name']);
+      }
+      return in_array('views', $names, true) && in_array('agree', $names, true);
+    }
+  } catch (Throwable $e) {
+    return false;
+  }
+
+  /* 未知类型：返回 false 让上层尝试补列（重复列会报错并被忽略） */
+  return false;
+}
+
+/* 兼容 Typecho 1.3：页面栈不再附带 permalink，这里统一用「站点入口地址 + 路由」生成完整地址
+   （注意 Router::url 不传前缀只会得到 /4.html 这种站根相对地址，二级目录或未开伪静态时会 404） */
+function _getPageUrl($item)
+{
+  $index = rtrim(Helper::options()->index, '/');
+  $slug = '';
+  $permalink = '';
+
+  if (is_array($item)) {
+    $slug = isset($item['slug']) ? (string) $item['slug'] : '';
+    $permalink = isset($item['permalink']) ? (string) $item['permalink'] : '';
+  } else {
+    try {
+      $slug = (string) $item->slug;
+    } catch (Throwable $e) {
+    }
+    try {
+      $permalink = (string) $item->permalink;
+    } catch (Throwable $e) {
+    }
+  }
+
+  /* 已经是带域名的完整地址，直接用 */
+  if (preg_match('#^(https?:)?//#i', $permalink)) return $permalink;
+
+  if ($slug !== '') {
+    try {
+      $router = class_exists('\Typecho\Router') ? '\Typecho\Router' : 'Typecho_Router';
+      $url = call_user_func(array($router, 'url'), 'page', array('slug' => $slug), $index);
+      if ($url && $url !== '#') return $url;
+    } catch (Throwable $e) {
+    }
+    return $index . '/' . rawurlencode($slug) . '.html';
+  }
+
+  if ($permalink !== '') return $index . '/' . ltrim($permalink, '/');
+
+  return $index . '/';
+}
+
+/* ---------------- 纪念日全站变灰 ---------------- */
+
+/* 内置纪念日（MM-DD）：烈士纪念日、国家公祭日、抗战胜利纪念日、九一八事变、七七事变 + 清明 */
+function _memorialDates()
+{
+  $dates = array('09-30', '12-13', '09-03', '09-18', '07-07');
+  $qingming = _qingmingDate((int) date('Y'));
+  if ($qingming !== '') $dates[] = $qingming;
+  return $dates;
+}
+
+/* 计算某年的清明节日期（21 世纪通用公式，返回形如 04-05） */
+function _qingmingDate($year)
+{
+  $year = (int) $year;
+  if ($year < 2000 || $year > 2099) return '';
+  $y = $year % 100;
+  $day = (int) ($y * 0.2422 + 4.81) - (int) ($y / 4);
+  if ($day < 1 || $day > 31) return '';
+  return '04-' . str_pad((string) $day, 2, '0', STR_PAD_LEFT);
+}
+
+/* 判断指定日期是否命纪念日；$extra 为后台追加的自定义日期（逗号分隔 MM-DD） */
+function _memorialDayMatch($today, $extra = '')
+{
+  $dates = _memorialDates();
+
+  $extra = trim((string) $extra);
+  if ($extra !== '') {
+    foreach (preg_split('/[,，、;；\s]+/u', $extra) as $item) {
+      $item = trim($item);
+      if ($item === '') continue;
+      if (preg_match('/^(\d{1,2})[-.\/](\d{1,2})$/', $item, $m)) {
+        $month = (int) $m[1];
+        $day = (int) $m[2];
+        if ($month >= 1 && $month <= 12 && $day >= 1 && $day <= 31) {
+          $dates[] = str_pad((string) $month, 2, '0', STR_PAD_LEFT) . '-' . str_pad((string) $day, 2, '0', STR_PAD_LEFT);
+        }
+      }
+    }
+  }
+
+  return in_array($today, $dates, true);
+}
+
+/* 站点当前是否需要全站变灰（后台「全局设置 → 纪念日全站变灰」开启且今天命纪念日） */
+function _isMemorialDay()
+{
+  if (_getMultiOption('JDY_GrayMode', 'off') !== 'on') return false;
+  return _memorialDayMatch(date('m-d'), (string) _getMultiOption('JDY_GrayDates', ''));
+}
+
+/* 在 <html> 标签上输出变灰标记类 */
+function _grayHtmlAttr()
+{
+  if (_isMemorialDay()) echo ' class="duy-gray"';
+}
+
+/* 打赏收款码内置默认：assets/img/reward/ 下的 wechat.png / alipay.png
+ * 主题设置里留空时回落到这里，输出 data URI，避免站点地址配错导致 404 */
+function _rewardDefaultQR($which = 'wechat')
+{
+  static $cache = array();
+  $which = ($which === 'alipay') ? 'alipay' : 'wechat';
+  if (isset($cache[$which])) return $cache[$which];
+  $file = __DIR__ . '/../assets/img/reward/' . $which . '.png';
+  if (!is_file($file) || !is_readable($file)) {
+    $cache[$which] = '';
+    return '';
+  }
+  $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+  $mime = ($ext === 'jpg' || $ext === 'jpeg') ? 'image/jpeg' : (($ext === 'gif') ? 'image/gif' : 'image/png');
+  $cache[$which] = 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($file));
+  return $cache[$which];
+}
+
+/* --------------------------------------------------
+   侧边栏仓库卡片：解析地址 + 拉取 Star / Fork（带缓存与兜底）
+   支持 owner/repo、完整 GitHub / Gitee 链接
+   -------------------------------------------------- */
+function _duyRepoParse($raw)
+{
+  $raw = trim((string) $raw);
+  if ($raw === '') return NULL;
+  $host = 'github.com';
+  $path = $raw;
+  if (preg_match('#^https?://#i', $raw) || preg_match('#^(www\.)?(github|gitee)\.com/#i', $raw)) {
+    if (!preg_match('#^https?://#i', $raw)) $raw = 'https://' . $raw;
+    $parts = parse_url($raw);
+    if (!$parts || empty($parts['host'])) return NULL;
+    $host = strtolower($parts['host']);
+    $host = preg_replace('#^www\.#', '', $host);
+    $path = isset($parts['path']) ? $parts['path'] : '';
+  }
+  $path = trim($path, '/');
+  $path = preg_replace('#\.git$#i', '', $path);
+  $segs = array_values(array_filter(explode('/', $path), 'strlen'));
+  if (count($segs) < 2) return NULL;
+  $owner = $segs[0];
+  $repo = $segs[1];
+  $isGitee = (strpos($host, 'gitee') !== false);
+  return array(
+    'owner' => $owner,
+    'repo' => $repo,
+    'host' => $isGitee ? 'gitee' : 'github',
+    'url' => ($isGitee ? 'https://gitee.com/' : 'https://github.com/') . $owner . '/' . $repo,
+    'api' => $isGitee
+      ? 'https://gitee.com/api/v5/repos/' . $owner . '/' . $repo
+      : 'https://api.github.com/repos/' . $owner . '/' . $repo,
+  );
+}
+
+/* 把 12463 格式化成 12.5k */
+function _duyRepoNum($num)
+{
+  $num = (int) $num;
+  if ($num >= 1000) {
+    $short = rtrim(rtrim(number_format($num / 1000, 1, '.', ''), '0'), '.');
+    return $short . 'k';
+  }
+  return (string) $num;
+}
+
+/* 拉取仓库信息：6 小时文件缓存，失败静默返回 NULL */
+function _duyRepoFetch($parsed)
+{
+  if (!$parsed) return NULL;
+  $cacheFile = sys_get_temp_dir() . '/duy_repo_' . md5($parsed['host'] . '/' . $parsed['owner'] . '/' . $parsed['repo']) . '.json';
+  $ttl = 6 * 3600;
+  if (is_file($cacheFile) && (time() - filemtime($cacheFile)) < $ttl) {
+    $cached = json_decode((string) @file_get_contents($cacheFile), true);
+    if (is_array($cached)) return $cached;
+  }
+  $data = NULL;
+  if (function_exists('curl_init')) {
+    $ch = curl_init($parsed['api']);
+    curl_setopt_array($ch, array(
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_TIMEOUT => 4,
+      CURLOPT_CONNECTTIMEOUT => 3,
+      CURLOPT_FOLLOWLOCATION => true,
+      CURLOPT_SSL_VERIFYPEER => false,
+      CURLOPT_SSL_VERIFYHOST => false,
+      CURLOPT_USERAGENT => 'Duoyuan-Theme',
+      CURLOPT_HTTPHEADER => array('Accept: application/json'),
+    ));
+    $body = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($body !== false && $code === 200) $data = json_decode($body, true);
+  } elseif (ini_get('allow_url_fopen')) {
+    $ctx = stream_context_create(array('http' => array('timeout' => 4, 'header' => "User-Agent: Duoyuan-Theme\r\nAccept: application/json\r\n"), 'ssl' => array('verify_peer' => false, 'verify_peer_name' => false)));
+    $body = @file_get_contents($parsed['api'], false, $ctx);
+    if ($body !== false) $data = json_decode($body, true);
+  }
+  if (!is_array($data) || empty($data['full_name'])) return NULL;
+  $result = array(
+    'name' => isset($data['name']) ? $data['name'] : $parsed['repo'],
+    'full_name' => $data['full_name'],
+    'desc' => isset($data['description']) ? (string) $data['description'] : '',
+    'lang' => isset($data['language']) ? (string) $data['language'] : '',
+    'stars' => isset($data['stargazers_count']) ? (int) $data['stargazers_count'] : 0,
+    'forks' => isset($data['forks_count']) ? (int) $data['forks_count'] : 0,
+    'updated' => isset($data['pushed_at']) ? (string) $data['pushed_at'] : '',
+  );
+  @file_put_contents($cacheFile, json_encode($result));
+  return $result;
+}
+
+/* --------------------------------------------------
+   微信 / QQ 防洪拦截（全局设置开关，默认关闭）
+   命中内置浏览器时输出提示页或 302 到自定义地址
+   -------------------------------------------------- */
+function _duyAntiBlock()
+{
+  if (PHP_SAPI === 'cli') return;
+  if (_getMultiOption('JDY_AntiBlock', 'off') !== 'on') return;
+
+  $method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper($_SERVER['REQUEST_METHOD']) : 'GET';
+  if ($method !== 'GET') return;
+
+  $uri = isset($_SERVER['REQUEST_URI']) ? (string) $_SERVER['REQUEST_URI'] : '';
+  if (strpos($uri, '/joe/') !== false) return;
+
+  /* 已登录用户放行，避免管理员在微信里进不了后台 */
+  if (class_exists('Typecho_Cookie') && Typecho_Cookie::get('__typecho_uid')) return;
+
+  $ua = isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+  if ($ua === '') return;
+  $isWechat = stripos($ua, 'MicroMessenger') !== false;
+  $isQQ = (bool) preg_match('#\bQQ/[\d.]+#i', $ua);
+  if (!$isWechat && !$isQQ) return;
+
+  /* 用户点了「用浏览器打开」后 24 小时内不再拦 */
+  if (isset($_GET['duy_browser'])) {
+    setcookie('duy_nb', '1', time() + 86400, '/');
+    return;
+  }
+  if (!empty($_COOKIE['duy_nb'])) return;
+
+  $target = trim((string) _getMultiOption('JDY_AntiBlockUrl', ''));
+  if ($target !== '' && preg_match('#^https?://#i', $target)) {
+    header('Location: ' . $target, true, 302);
+    exit;
+  }
+
+  $vars = _getMultiVars();
+  $color = $vars['theme'] !== '' ? $vars['theme'] : '#409eff';
+  $options = Helper::options();
+  $siteName = trim((string) $options->title);
+  if ($siteName === '') $siteName = '本站';
+
+  $scheme = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') ? 'https' : 'http';
+  $host = isset($_SERVER['HTTP_HOST']) ? (string) $_SERVER['HTTP_HOST'] : '';
+  $full = $scheme . '://' . $host . $uri;
+  $openUrl = $full . (strpos($full, '?') === false ? '?' : '&') . 'duy_browser=1';
+
+  $tpl = <<<'HTML'
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<title>请在浏览器中打开 - {{SITE}}</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{display:flex;align-items:center;justify-content:center;padding:22px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:linear-gradient(160deg,#f4f6fb 0%,#eef2f8 60%,#eaeef7 100%);color:#303133}
+  .card{width:100%;max-width:380px;background:#fff;border-radius:20px;padding:28px 22px 22px;
+    box-shadow:0 24px 60px -30px rgba(15,23,42,.45);text-align:center}
+  .icon{width:64px;height:64px;margin:0 auto 16px;border-radius:20px;display:flex;align-items:center;justify-content:center;
+    background:{{COLOR}}1a;color:{{COLOR}}}
+  .icon svg{width:32px;height:32px;fill:currentColor}
+  h1{margin:0 0 8px;font-size:19px;line-height:1.4;font-weight:700}
+  p.sub{margin:0;font-size:13px;line-height:1.7;color:#8a8f99}
+  .steps{margin:18px 0 0;padding:14px 16px;text-align:left;background:#f7f8fa;border-radius:12px}
+  .steps li{list-style:none;display:flex;gap:9px;align-items:flex-start;font-size:13px;line-height:1.65;color:#5c616b}
+  .steps li+li{margin-top:8px}
+  .steps i{flex:0 0 18px;width:18px;height:18px;border-radius:50%;background:{{COLOR}};color:#fff;
+    font-size:11px;font-style:normal;line-height:18px;text-align:center;margin-top:2px}
+  .steps b{color:{{COLOR}}}
+  .btn{display:block;margin:18px 0 0;padding:13px 0;border-radius:12px;background:{{COLOR}};color:#fff;
+    font-size:15px;font-weight:600;text-decoration:none;box-shadow:0 12px 24px -14px {{COLOR}}}
+  .linkbox{margin:14px 0 0;display:flex;gap:8px;align-items:center;background:#f7f8fa;border-radius:10px;padding:8px 10px}
+  .linkbox input{flex:1 1 auto;min-width:0;border:0;background:transparent;color:#8a8f99;font-size:12px;text-overflow:ellipsis}
+  .linkbox button{flex:0 0 auto;border:0;background:{{COLOR}}1a;color:{{COLOR}};font-size:12px;padding:6px 10px;border-radius:8px}
+  .foot{margin:16px 0 0;font-size:11px;color:#b3b8c2}
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon">
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M12 1.8c-4.4 0-8 3.3-8 7.4 0 2.2 1.1 4.2 2.9 5.6v3.1c0 .5.6.8 1 .5l2.2-1.4c.6.1 1.2.2 1.9.2.3 0 .6 0 .9-.1-.4-.8-.6-1.7-.6-2.6 0-3.4 3.1-6.1 7-6.1.2 0 .4 0 .6 0-.8-3.7-4-6.6-7.9-6.6zM9 6.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zm6 0a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/>
+        <path d="M22.5 14.6c0-2.6-2.5-4.7-5.6-4.7s-5.6 2.1-5.6 4.7 2.5 4.7 5.6 4.7c.6 0 1.2-.1 1.7-.2l1.6 1.1c.3.2.7 0 .7-.4v-2.2c1-.8 1.6-1.9 1.6-3zm-7.4-.7a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8zm3.7 0a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z"/>
+      </svg>
+    </div>
+    <h1>请点击右上角，用浏览器打开</h1>
+    <p class="sub">当前是在微信 / QQ 内置浏览器中访问，部分内容会被限制显示。<br>复制链接到手机浏览器打开，体验更完整。</p>
+    <ul class="steps">
+      <li><i>1</i><span>点击右上角 <b>···</b> 按钮</span></li>
+      <li><i>2</i><span>在弹出菜单里选择 <b>在浏览器打开</b></span></li>
+    </ul>
+    <a class="btn" href="{{OPEN}}">我已在浏览器中打开</a>
+    <div class="linkbox">
+      <input id="duyLink" value="{{URL}}" readonly>
+      <button type="button" id="duyCopy">复制链接</button>
+    </div>
+    <div class="foot">{{SITE}} · 已开启外部浏览器访问保护</div>
+  </div>
+<script>
+  (function () {
+    var input = document.getElementById("duyLink");
+    var btn = document.getElementById("duyCopy");
+    if (!input || !btn) return;
+    btn.addEventListener("click", function () {
+      input.removeAttribute("readonly");
+      input.select();
+      input.setSelectionRange(0, input.value.length);
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      input.setAttribute("readonly", "readonly");
+      btn.textContent = ok ? "已复制" : "长按框内复制";
+      setTimeout(function () { btn.textContent = "复制链接"; }, 1800);
+    });
+  })();
+</script>
+</body>
+</html>
+HTML;
+
+  $html = str_replace(
+    array('{{COLOR}}', '{{SITE}}', '{{URL}}', '{{OPEN}}'),
+    array(
+      $color,
+      htmlspecialchars($siteName, ENT_QUOTES, 'UTF-8'),
+      htmlspecialchars($full, ENT_QUOTES, 'UTF-8'),
+      htmlspecialchars($openUrl, ENT_QUOTES, 'UTF-8'),
+    ),
+    $tpl
+  );
+
+  header('Content-Type: text/html; charset=UTF-8');
+  header('Cache-Control: no-store');
+  echo $html;
+  exit;
+}

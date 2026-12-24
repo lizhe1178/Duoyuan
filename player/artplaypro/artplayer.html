@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>ArtPlayer for MacCMS</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+    <style>
+        html, body { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background: #000; }
+        #player { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        .loading-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            text-align: center;
+            font-family: Arial, sans-serif;
+            z-index: 1000;
+        }
+
+        .art-contextmenus .art-contextmenu-info,
+        .art-contextmenus .art-contextmenu-version {
+            display: none !important;
+        }
+
+        /* ArtPlayPro 播放器不提供弹幕：插件不加载，残留节点一并兜底隐藏 */
+        .artplayer-plugin-danmuku,
+        .art-danmuku,
+        .apd-emitter,
+        .art-player-danmuku { display: none !important; }
+        .debug-panel {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.8);
+            color: #0f0;
+            font-size: 11px;
+            padding: 8px;
+            border-radius: 4px;
+            font-family: monospace;
+            max-width: 400px;
+            max-height: 150px;
+            overflow: auto;
+            z-index: 9999;
+            display: none;
+        }
+        .debug-panel.show { display: block; }
+
+        @media screen and (max-width: 640px) {
+
+            .art-control-fullscreenWeb { display: none !important; }
+
+            .art-control { min-width: 32px !important; padding: 0 4px !important; }
+            .art-control .art-icon { width: 20px !important; height: 20px !important; }
+
+            .art-time { font-size: 11px !important; padding: 0 2px !important; }
+
+            .network-status-ui { font-size: 9px !important; padding: 1px 4px !important; min-width: 50px !important; }
+
+            .art-settings { max-width: 280px !important; }
+            .art-setting-item-left { font-size: 12px !important; }
+        }
+
+        @media screen and (max-width: 400px) {
+
+            .art-control-pip,
+            .art-control-screenshot { display: none !important; }
+
+            .art-control { min-width: 28px !important; padding: 0 2px !important; }
+            .art-control .art-icon { width: 18px !important; height: 18px !important; }
+            .art-time { font-size: 10px !important; }
+
+            .network-status-ui { display: none !important; }
+
+            .art-settings { max-width: calc(100vw - 20px) !important; left: 10px !important; right: 10px !important; }
+        }
+
+        @media screen and (max-height: 400px) and (orientation: landscape) {
+
+            .art-control .art-icon { width: 22px !important; height: 22px !important; }
+            .art-time { font-size: 12px !important; }
+        }
+    </style>
+</head>
+<body>
+    <div id="player">
+        <div class="loading-message">
+            <div style="font-size: 18px; margin-bottom: 10px;">🎬 播放器加载中...</div>
+            <div style="font-size: 14px; opacity: 0.8;" id="loading-status">正在加载库文件...</div>
+        </div>
+    </div>
+    <div id="debug-panel" class="debug-panel"></div>
+
+    <script>
+
+        var isDebug = (window.location.search.indexOf('debug=1') > -1) || (window.location.hash.indexOf('debug') > -1);
+        var debugPanel = document.getElementById('debug-panel');
+        if (isDebug) debugPanel.classList.add('show');
+
+        function addDebug(msg) {
+            if (!isDebug) return;
+            var time = new Date().toTimeString().split(' ')[0];
+            debugPanel.innerHTML += '[' + time + '] ' + msg + '<br>';
+            debugPanel.scrollTop = debugPanel.scrollHeight;
+        }
+
+        addDebug('页面加载开始');
+        addDebug('URL: ' + window.location.href);
+        addDebug('URL参数: ' + window.location.search);
+
+        // 状态更新函数（供 player.js 使用）
+        function updateStatus(msg) {
+            var el = document.getElementById('loading-status');
+            if (el) el.textContent = msg;
+            addDebug('状态: ' + msg);
+        }
+        function showError(msg) {
+            addDebug('错误: ' + msg);
+            document.getElementById('player').innerHTML =
+                '<div class="loading-message">' +
+                '<div style="font-size: 18px; margin-bottom: 10px;">❌ ' + msg + '</div>' +
+                '<div style="font-size: 14px; opacity: 0.8;">请检查浏览器控制台获取详细信息</div>' +
+                '</div>';
+        }
+
+        var urlParam = new URLSearchParams(window.location.search).get('url');
+        if (!urlParam) {
+            addDebug('警告: URL参数为空!');
+        } else {
+            addDebug('视频URL: ' + urlParam.substring(0, 50) + '...');
+        }
+
+        var libsLoaded = { artplayer: false, hls: false, flv: false, player: false };
+        function checkLib(name) {
+            libsLoaded[name] = true;
+            addDebug('库加载成功: ' + name);
+        }
+    </script>
+
+    <script src="artplayer.js" onload="checkLib('artplayer')" onerror="addDebug('加载失败: artplayer.js')"></script>
+    <script src="hls.min.js" onload="checkLib('hls')" onerror="addDebug('加载失败: hls.min.js')"></script>
+    <script src="flv.min.js" onload="checkLib('flv')" onerror="addDebug('加载失败: flv.min.js')"></script>
+
+    <script src="player.js" onload="checkLib('player')" onerror="addDebug('加载失败: player.js')"></script>
+</body>
+</html>
