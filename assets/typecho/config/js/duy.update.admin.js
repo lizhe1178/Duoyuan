@@ -3,7 +3,7 @@
  *
  * 它在页面上的位置：设置外观 → 最新公告（.joe_config__notice）
  *   ├── #duy-update       版本面板：当前版本 + 状态徽章 + 立即升级
- *   └── #duy-notice-body  公告正文：由发布台 update.json 渲染的更新内容
+ *   └── #duy-notice-body  公告正文：由更新清单 update.json 渲染的更新内容
  *
  * 行为：
  *   - 没有「检查更新」按钮：进入后台就静默调一次 update_check，比对结果直接体现在徽章上；
@@ -70,7 +70,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
-  /* —— 公告正文：发布台清单里的版本号 / 日期 / 更新内容 —— */
+  /* —— 公告正文：清单里的版本号 / 日期 / 更新内容 —— */
   function renderNotice(res) {
     if (!noticeBody) return;
     var ver = res.latest || res.current || '';
@@ -80,7 +80,7 @@ document.addEventListener('DOMContentLoaded', function () {
       ? '<p class="duy-notice__tip is-new">发现新版本 v' + esc(res.latest) + '，点上方「立即升级」即可更新。</p>'
       : '';
     if (!list.length) {
-      noticeBody.innerHTML = head + '<p class="duy-notice__tip">发布台还没有发布更新内容。</p>';
+      noticeBody.innerHTML = head + '<p class="duy-notice__tip">还没有发布更新内容。</p>';
       return;
     }
     var html = head + '<ul class="duy-notice__list">';
@@ -95,7 +95,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!res || !res.code) {
         setBadge('检查失败', 'err');
         if (noticeBody) {
-          noticeBody.innerHTML = '<p class="duy-notice__tip">暂时读不到发布台公告：'
+          noticeBody.innerHTML = '<p class="duy-notice__tip">暂时读不到更新公告：'
             + esc((res && res.msg) || '接口无响应') + '</p>';
         }
         return;

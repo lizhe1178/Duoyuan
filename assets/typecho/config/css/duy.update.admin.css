@@ -6,7 +6,7 @@
        ├── .duy-update           版本面板（表格头 + 按钮）
        │     ├── .duy-update__hd / __info / __title / __sub / __badge
        │     └── .duy-update__btns > .btn / .btn-w
-       └── .duy-notice           公告正文（发布台清单渲染）
+       └── .duy-notice           公告正文（更新清单渲染）
              ├── .duy-notice__hd / __meta
              └── .duy-notice__body > __list / __tip
 
@@ -159,7 +159,7 @@
   border-bottom: 1px solid #e4e7ed;
 }
 
-/* ---------- 6. 公告正文（发布台 update.json 渲染出来的那块） ---------- */
+/* ---------- 6. 公告正文 ---------- */
 .duy-notice__hd {
   display: flex;
   align-items: baseline;
