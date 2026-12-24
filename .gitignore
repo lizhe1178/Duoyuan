@@ -1,0 +1,24 @@
+# ---- 系统垃圾 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 编辑器 / IDE ----
+.idea/
+.vscode/
+*.swp
+
+# ---- 升级与备份产物（不进仓库）----
+.duy_update*.zip
+Duoyuan_backup_*/
+*.bak
+*.log
+
+# ---- 后台编辑器前端依赖与构建缓存 ----
+node_modules/
+assets/typecho/write/node_modules/
+assets/typecho/write/.cache/
+
+# ---- 本机调试 ----
+*.local.php
+php_errors.log
