@@ -1,5 +1,21 @@
 <?php
 
+/**
+ * 多元主题 · 核心装配入口
+ *
+ * 职责：
+ *   1. 按顺序加载 core/ 下的公共模块（widget / function / parse / route / factory / gallery / update）；
+ *   2. themeInit() 里挂三类钩子：
+ *      ① 全局前置：微信/QQ 防洪拦截、兜底补齐 views/agree 字段、注释默认值强制；
+ *      ② 站点路由：/joe/gallery 图库管理、/joe/api 开放接口（见下方 switch）、/sitemap.xml；
+ *      ③ 版本更新：update_check / update_run（实现在 core/update.php，仅管理员）。
+ *   3. themeFields() 给文章/页面加自定义字段（显示方式、SEO、摘要、缩略图、视频地址）。
+ *
+ * 新增一个 /joe/api 接口的步骤：
+ *   - 在 core/route.php 里写处理函数（内部用 response->setStatus(200) + throwJson 输出）
+ *   - 回到本文件 switch 里加一个 case（routeType 名）
+ */
+
 /* 继承方法函数 */
 require_once('widget.php');
 
