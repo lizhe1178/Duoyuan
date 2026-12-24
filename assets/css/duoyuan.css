@@ -1,0 +1,719 @@
+/* ==========================================================================
+   多元主题 · 版式扩展样式
+   --------------------------------------------------------------------------
+   只做「增量覆盖」：所有规则都挂在 html 上的 duy-* 类名下，
+   不改动 Joe 原有的 CSS 文件，关闭对应选项时页面与 Joe 原版完全一致。
+   - .duy-layout-grid  杂志网格卡片
+   - .duy-layout-min   极简无图列表
+   - .duy-layout-forum 论坛样式（行式列表）
+   - .duy-layout-store 应用商店样式（图标卡片）
+   - .duy-glass        毛玻璃卡片（变量在 public/multi.php 输出）
+   ========================================================================== */
+
+/* --------------------------------------------------
+   1. 杂志网格卡片
+   适用：首页动态列表、分类 / 标签 / 搜索 / 归档列表
+   -------------------------------------------------- */
+html.duy-layout-grid .joe_list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+html.duy-layout-grid .joe_list__item {
+  display: flex !important;
+  flex-direction: column;
+  width: auto;
+  padding: 0 !important;
+  border-bottom: 0 !important;
+  border-radius: var(--radius-wrap);
+  background: var(--background);
+  box-shadow: var(--box-shadow);
+  overflow: hidden;
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+
+html.duy-layout-grid .joe_list__item:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px -18px rgba(15, 23, 42, 0.45);
+}
+
+/* 图片统一上移、铺满卡片顶部 */
+html.duy-layout-grid .joe_list__item .thumbnail {
+  order: -1;
+  width: 100% !important;
+  height: 158px !important;
+  margin: 0 !important;
+  flex-shrink: 0;
+}
+
+html.duy-layout-grid .joe_list__item .thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 三图模式：三张图横向均分 */
+html.duy-layout-grid .joe_list__item.multiple .thumbnail {
+  display: flex;
+  gap: 2px;
+}
+
+html.duy-layout-grid .joe_list__item.multiple .thumbnail img {
+  width: 33.3333%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 文字区 */
+html.duy-layout-grid .joe_list__item .information {
+  width: 100%;
+  margin: 0 !important;
+  padding: 12px 14px 14px;
+  box-sizing: border-box;
+}
+
+html.duy-layout-grid .joe_list__item .information .title {
+  font-size: 16px;
+  line-height: 22px;
+  max-height: 44px;
+  margin-bottom: 8px;
+}
+
+html.duy-layout-grid .joe_list__item .information .abstract {
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+html.duy-layout-grid .joe_list__item .meta {
+  margin-top: auto;
+}
+
+/* 大图模式的第二段摘要会与新卡片重复，隐藏 */
+html.duy-layout-grid .joe_list__item.single .information + .information {
+  display: none;
+}
+
+/* 窄屏还原为单列，避免卡片过窄 */
+@media (max-width: 640px) {
+  html.duy-layout-grid .joe_list {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+/* --------------------------------------------------
+   2. 极简无图列表
+   -------------------------------------------------- */
+html.duy-layout-min .joe_list__item {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--classC);
+}
+
+html.duy-layout-min .joe_list__item .thumbnail {
+  display: none !important;
+}
+
+html.duy-layout-min .joe_list__item .information {
+  width: 100%;
+  margin: 0 !important;
+}
+
+html.duy-layout-min .joe_list__item .information .title {
+  font-size: 17px;
+  line-height: 24px;
+  margin-bottom: 6px;
+}
+
+html.duy-layout-min .joe_list__item .information .abstract {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+html.duy-layout-min .joe_list__item .meta {
+  margin-top: 8px;
+}
+
+html.duy-layout-min .joe_list__item.single .information + .information {
+  display: none;
+}
+
+/* --------------------------------------------------
+   2A 论坛样式（行式列表 + 左侧小图标 + 分隔线）
+   -------------------------------------------------- */
+html.duy-layout-forum .joe_list {
+  display: block;
+}
+
+html.duy-layout-forum .joe_list__item {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 14px;
+  width: auto;
+  padding: 14px 12px !important;
+  border: 1px solid transparent !important;
+  border-bottom: 1px solid var(--classC) !important;
+  border-radius: var(--radius-inner);
+  background: transparent;
+  box-shadow: none !important;
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+html.duy-layout-forum .joe_list__item:hover {
+  background: var(--classD);
+  border-color: var(--classC) !important;
+}
+
+/* 左侧小图标 */
+html.duy-layout-forum .joe_list__item .thumbnail {
+  order: 0;
+  flex: 0 0 64px;
+  width: 64px !important;
+  height: 64px !important;
+  margin: 0 !important;
+  border-radius: var(--radius-inner);
+  overflow: hidden;
+  position: relative;
+  background: var(--classD);
+}
+
+html.duy-layout-forum .joe_list__item .thumbnail img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+}
+
+html.duy-layout-forum .joe_list__item .thumbnail time,
+html.duy-layout-forum .joe_list__item .thumbnail svg {
+  display: none !important;
+}
+
+html.duy-layout-forum .joe_list__item.multiple .thumbnail img:not(:first-child) {
+  display: none;
+}
+
+/* 文字区 */
+html.duy-layout-forum .joe_list__item .information {
+  order: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: auto !important;
+  display: block !important;
+  margin: 0 !important;
+}
+
+html.duy-layout-forum .joe_list__item.single .information ~ .information {
+  display: none !important;
+}
+
+html.duy-layout-forum .joe_list__item .information .title {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  margin-bottom: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.duy-layout-forum .joe_list__item .information .abstract {
+  display: block;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--minor, #909399);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.duy-layout-forum .joe_list__item > .meta,
+html.duy-layout-forum .joe_list__item .information .meta {
+  margin: 6px 0 0;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* 三图 / 大图模式的数据条是 li 直接子元素，排在最后并缩进到与标题对齐 */
+html.duy-layout-forum .joe_list__item > .meta {
+  order: 2;
+  padding-left: 78px;
+  box-sizing: border-box;
+}
+
+/* 无图文章：不留空图标列，整行铺满 */
+html.duy-layout-forum .joe_list__item.none > .meta {
+  padding-left: 0;
+}
+
+html.duy-layout-forum .joe_list__item.none .information {
+  flex: 1 1 100%;
+}
+
+html.duy-layout-forum .joe_list__item .meta .items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+html.duy-layout-forum .joe_list__item .meta .items li {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--minor, #909399);
+  padding: 0;
+  background: none;
+}
+
+/* 评论数做成主题色徽标，一眼看到讨论热度 */
+html.duy-layout-forum .joe_list__item .meta .items li:nth-child(3) {
+  color: var(--theme, #409eff);
+  font-weight: 600;
+}
+
+/* --------------------------------------------------
+   2B 应用商店样式（图标 + 名称 + 简介 + 数据）
+   -------------------------------------------------- */
+html.duy-layout-store .joe_list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+html.duy-layout-store .joe_list__item {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  column-gap: 12px;
+  width: auto;
+  padding: 14px !important;
+  border: 1px solid var(--classC) !important;
+  border-radius: var(--radius-wrap);
+  background: var(--background);
+  box-shadow: var(--box-shadow);
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+html.duy-layout-store .joe_list__item:hover {
+  transform: translateY(-3px);
+  border-color: var(--theme, #409eff) !important;
+  box-shadow: 0 16px 34px -20px rgba(15, 23, 42, 0.42);
+}
+
+/* 方形应用图标 */
+html.duy-layout-store .joe_list__item .thumbnail {
+  order: 0;
+  flex: 0 0 64px;
+  width: 64px !important;
+  height: 64px !important;
+  margin: 0 !important;
+  border-radius: 16px;
+  overflow: hidden;
+  position: relative;
+  background: var(--classD);
+}
+
+html.duy-layout-store .joe_list__item .thumbnail img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+}
+
+html.duy-layout-store .joe_list__item .thumbnail time,
+html.duy-layout-store .joe_list__item .thumbnail svg {
+  display: none !important;
+}
+
+html.duy-layout-store .joe_list__item.multiple .thumbnail img:not(:first-child) {
+  display: none;
+}
+
+/* 名称 + 简介 */
+html.duy-layout-store .joe_list__item .information {
+  order: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: auto !important;
+  margin: 0 !important;
+}
+
+html.duy-layout-store .joe_list__item .information .title {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.duy-layout-store .joe_list__item:hover .information .title {
+  color: var(--theme, #409eff);
+}
+
+html.duy-layout-store .joe_list__item .information .abstract {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--minor, #909399);
+}
+
+/* 数据条：整行铺满，和上方图标区用虚线分开 */
+html.duy-layout-store .joe_list__item > .meta {
+  order: 3;
+  flex: 1 1 100%;
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--classC);
+}
+
+html.duy-layout-store .joe_list__item .information .meta {
+  margin: 6px 0 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+html.duy-layout-store .joe_list__item .meta .items {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+html.duy-layout-store .joe_list__item .meta .items li {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--minor, #909399);
+  padding: 0;
+  background: none;
+  white-space: nowrap;
+}
+
+/* 商店卡片不显示分类角标，避免数据条换行 */
+html.duy-layout-store .joe_list__item .meta .last {
+  display: none !important;
+}
+
+/* 单图（大图）模式：只保留标题 + 数据条，简介信息块隐藏，卡片高度统一 */
+html.duy-layout-store .joe_list__item.single .information {
+  display: block !important;
+}
+
+html.duy-layout-store .joe_list__item.single .information ~ .information {
+  display: none !important;
+}
+
+/* 无图文章：补一个占位图标，保持卡片左对齐一致 */
+html.duy-layout-store .joe_list__item.none::before {
+  content: '';
+  order: 0;
+  flex: 0 0 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--theme, #409eff), rgba(64, 158, 255, 0.45));
+  opacity: 0.55;
+}
+
+@media (max-width: 640px) {
+  html.duy-layout-store .joe_list {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+/* --------------------------------------------------
+   3. 夜间模式下的卡片底色（网格版式）
+   -------------------------------------------------- */
+html[data-night='night'].duy-layout-grid .joe_list__item:hover {
+  box-shadow: 0 14px 32px -18px rgba(0, 0, 0, 0.75);
+}
+
+/* --------------------------------------------------
+   4. 多元配色：统一悬停态与选中态
+   -------------------------------------------------- */
+html .joe_list__item .information .title:hover,
+html .joe_load:hover,
+html .joe_header__above-nav .item:hover {
+  color: var(--theme);
+}
+
+/* --------------------------------------------------
+   5. 主题信息彩蛋：控制台签名
+   -------------------------------------------------- */
+
+/* --------------------------------------------------
+   6. 纪念日全站变灰（后台：全局设置 → 纪念日全站变灰）
+   用一层全屏灰色叠加 + saturation 混合模式做灰度，
+   不改变布局，也不会让 position:fixed 的头部失效
+   -------------------------------------------------- */
+html.duy-gray::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: #808080;
+  mix-blend-mode: saturation;
+  pointer-events: none;
+  z-index: 2147483647;
+}
+
+/* 兜底：不支持混合模式的老浏览器直接整体灰度 */
+@supports not (mix-blend-mode: saturation) {
+  html.duy-gray {
+    filter: grayscale(100%);
+    -webkit-filter: grayscale(100%);
+  }
+}
+
+/* --------------------------------------------------
+   7. 首页登录悬浮窗口（登录 / 注册）
+   结构见 public/header.php，脚本同文件内联
+   -------------------------------------------------- */
+.duy-login {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100000;
+  display: none;
+}
+.duy-login.is-open {
+  display: block;
+}
+.duy-login__mask {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(17, 20, 28, 0.55);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: duyLoginFade 0.2s ease;
+}
+.duy-login__dialog {
+  position: relative;
+  z-index: 1;
+  width: min(92vw, 380px);
+  margin: 8vh auto 0;
+  background: #fff;
+  border-radius: var(--radius-wrap, 8px);
+  box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.45);
+  overflow: hidden;
+  animation: duyLoginIn 0.26s ease;
+}
+html[data-night='night'] .duy-login__dialog {
+  background: #232323;
+}
+.duy-login__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 6px;
+}
+.duy-login__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--main, #303133);
+}
+.duy-login__close {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--classD, #f2f6fc);
+  color: var(--minor, #909399);
+  font-size: 16px;
+  line-height: 26px;
+  text-align: center;
+  cursor: pointer;
+  transition: color 0.25s, background 0.25s;
+}
+.duy-login__close:hover {
+  color: #fff;
+  background: var(--theme, #409eff);
+}
+.duy-login__body {
+  padding: 0 16px 10px;
+}
+.duy-login__frame {
+  display: block;
+  width: 100%;
+  height: 248px;
+  border: 0;
+  background: transparent;
+}
+.duy-login__tip {
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--minor, #909399);
+}
+.duy-login__tip a {
+  color: var(--theme, #409eff);
+}
+.duy-login__tip .duy-tip-kw {
+  white-space: nowrap;
+}
+/* 协议勾选行模板：只由脚本克隆进 iframe，父页面里不显示 */
+.duy-login__agree-src {
+  display: none !important;
+}
+/* 未勾选时抖动窗口 */
+@keyframes duyLoginShake {
+  0%, 100% { transform: translateX(0); }
+  12% { transform: translateX(-12px); }
+  26% { transform: translateX(10px); }
+  40% { transform: translateX(-8px); }
+  54% { transform: translateX(6px); }
+  68% { transform: translateX(-4px); }
+  84% { transform: translateX(2px); }
+}
+.duy-login.is-open .duy-login__dialog.is-shake {
+  animation: duyLoginShake .55s cubic-bezier(.36, .07, .19, .97) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .duy-login.is-open .duy-login__dialog.is-shake {
+    animation: none;
+    box-shadow: 0 0 0 3px rgba(229, 72, 77, .45), 0 12px 40px rgba(0, 0, 0, .18);
+  }
+}
+.duy-login__tip a {
+  color: var(--theme, #409eff);
+}
+.duy-login__tip .duy-tip-kw {
+  white-space: nowrap;
+}
+html.duy-login-lock,
+html.duy-login-lock body {
+  overflow: hidden;
+}
+@keyframes duyLoginFade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes duyLoginIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@media (max-width: 768px) {
+  .duy-login__dialog {
+    margin-top: 12vh;
+  }
+}
+
+/* --------------------------------------------------
+   8. 侧边栏仓库卡片（开源仓库）
+   -------------------------------------------------- */
+.joe_aside__item.duy-repo .duy-repo__card {
+  display: block;
+  padding: 14px;
+  border: 1px solid var(--classC);
+  border-radius: var(--radius-inner);
+  background: var(--background);
+  transition: transform .3s ease, box-shadow .3s ease, border-color .3s ease;
+}
+.joe_aside__item.duy-repo .duy-repo__card:hover {
+  transform: translateY(-2px);
+  border-color: var(--theme, #409eff);
+  box-shadow: 0 14px 30px -18px rgba(15, 23, 42, .4);
+}
+.duy-repo__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.duy-repo__logo {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--classD);
+  color: var(--routine);
+  transition: background .3s ease, color .3s ease;
+}
+.duy-repo__logo svg {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+}
+.duy-repo__card:hover .duy-repo__logo {
+  background: var(--theme, #409eff);
+  color: #fff;
+}
+.duy-repo__name {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color .3s ease;
+}
+.duy-repo__card:hover .duy-repo__name {
+  color: var(--theme, #409eff);
+}
+.duy-repo__desc {
+  margin: 9px 0 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--minor);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.duy-repo__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--minor);
+}
+.duy-repo__meta .item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.duy-repo__meta svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+.duy-repo__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--theme, #409eff);
+}
+.duy-repo__host {
+  margin-left: auto;
+  opacity: .8;
+}
