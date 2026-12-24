@@ -1,0 +1,181 @@
+/* 多元主题 · 后台「更新升级」面板样式 */
+.duy-update {
+  background: #fff;
+  border: 1px solid #e9ecef;
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 14px -8px rgba(31, 45, 61, .18);
+}
+
+.duy-update__hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* 面板已精简为「版本 + 两个按钮」，旧的说明区/分隔线样式保留但不再出现 */
+.duy-update__hd.has-body {
+  padding-bottom: 16px;
+  border-bottom: 1px dashed #eceff3;
+}
+
+.duy-update__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f2329;
+  line-height: 1.5;
+}
+
+.duy-update__sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #8a919f;
+}
+
+.duy-update__sub b {
+  color: #409eff;
+  font-weight: 600;
+}
+
+.duy-update__badge {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 0 10px;
+  height: 22px;
+  line-height: 22px;
+  border-radius: 11px;
+  background: #f2f4f7;
+  color: #8a919f;
+  font-size: 12px;
+  vertical-align: 1px;
+}
+
+.duy-update__badge.is-ing {
+  background: #ecf5ff;
+  color: #409eff;
+}
+
+.duy-update__badge.is-ok {
+  background: #f0f9eb;
+  color: #4e8a2a;
+}
+
+.duy-update__badge.is-new {
+  background: #fdf6ec;
+  color: #b88230;
+}
+
+.duy-update__badge.is-err {
+  background: #fef0f0;
+  color: #c45656;
+}
+
+.duy-update__btns {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.duy-update__btns .btn {
+  display: inline-block;
+  padding: 0 22px;
+  height: 38px;
+  line-height: 38px;
+  border: 1px solid #dcdfe6;
+  border-radius: 19px;
+  background: #fff;
+  color: #606266;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all .2s;
+}
+
+.duy-update__btns .btn:hover {
+  border-color: #409eff;
+  color: #409eff;
+}
+
+.duy-update__btns .btn-w {
+  border-color: #409eff;
+  background: #409eff;
+  color: #fff;
+}
+
+.duy-update__btns .btn-w:hover {
+  background: #66b1ff;
+  border-color: #66b1ff;
+  color: #fff;
+}
+
+.duy-update__btns .btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .duy-update__hd {
+    align-items: flex-start;
+  }
+  .duy-update__btns {
+    width: 100%;
+  }
+  .duy-update__btns .btn {
+    flex: 1;
+  }
+}
+
+/* ===== 面板挪进「最新公告」后：融进公告卡片，不再单占一层卡片 ===== */
+.joe_config__notice .duy-update {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0 0 16px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid #e4e7ed;
+}
+
+.duy-notice__hd {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f2329;
+}
+
+.duy-notice__meta {
+  font-size: 12px;
+  font-weight: 400;
+  color: #8a919f;
+}
+
+.duy-notice__body {
+  font-size: 14px;
+  line-height: 1.9;
+  color: #606266;
+}
+
+.duy-notice__list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.duy-notice__list li {
+  list-style: disc;
+  margin: 3px 0;
+}
+
+.duy-notice__tip {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #8a919f;
+}
+
+.duy-notice__tip.is-new {
+  color: #e6a23c;
+}
