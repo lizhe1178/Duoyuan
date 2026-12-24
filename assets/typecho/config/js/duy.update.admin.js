@@ -1,8 +1,20 @@
 /**
  * 多元主题 · 后台「最新公告」里的版本更新脚本
- * 版本号来自主题 index.php 的 @version；进后台自动比对清单，只有一个「立即升级」按钮
- * 接口：/index.php/joe/api?routeType=update_check | update_run
+ *
+ * 它在页面上的位置：设置外观 → 最新公告（.joe_config__notice）
+ *   ├── #duy-update       版本面板：当前版本 + 状态徽章 + 立即升级
+ *   └── #duy-notice-body  公告正文：由发布台 update.json 渲染的更新内容
+ *
+ * 行为：
+ *   - 没有「检查更新」按钮：进入后台就静默调一次 update_check，比对结果直接体现在徽章上；
+ *   - 有新版本 → 徽章「有新版本 vX」+ 点亮「立即升级」；已最新 → 按钮置灰；
+ *   - 点「立即升级」→ 二次确认 → POST update_run（后端下载、备份、覆盖、回滚）→ 成功后刷新；
+ *   - 清单地址 / 自动升级两个设置项在这里被隐藏（值照常保存，默认值内置在 core/update.php）。
+ *
+ * 接口：/index.php/joe/api?routeType=update_check | update_run（仅管理员）
+ * 版本号来自主题根 index.php 的 @version，由 PHP 渲染进 data-version，JS 不自己做版本比较。
  */
+
 document.addEventListener('DOMContentLoaded', function () {
   var box = document.getElementById('duy-update');
   if (!box) return;
@@ -21,18 +33,21 @@ document.addEventListener('DOMContentLoaded', function () {
   var api = box.getAttribute('data-api');
   var current = box.getAttribute('data-version') || '';
 
+  /* 最小化的 HTML 转义：公告内容来自远端 JSON，必须当纯文本处理 */
   function esc(s) {
     return String(s).replace(/[<>&]/g, function (c) {
       return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c];
     });
   }
 
+  /* 徽章状态：is-ing 进行中 / is-new 有新版本 / is-ok 正常 / is-err 失败（配色见 CSS） */
   function setBadge(text, type) {
     if (!badge) return;
     badge.textContent = text;
     badge.className = 'duy-update__badge' + (type ? ' is-' + type : '');
   }
 
+  /* 统一拼接口地址；带时间戳避免浏览器缓存 GET 结果 */
   function request(route, method) {
     var url = api + (api.indexOf('?') > -1 ? '&' : '?') + 'routeType=' + route + '&_=' + Date.now();
     return fetch(url, {
@@ -42,6 +57,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }).then(function (r) { return r.json(); });
   }
 
+  /* 按钮忙碌态：文字替换 + 禁点，结束时还原原文案 */
   function busy(btn, on, text) {
     if (!btn) return;
     if (on) {
@@ -86,6 +102,7 @@ document.addEventListener('DOMContentLoaded', function () {
       }
       current = res.current || current;
       renderNotice(res);
+      /* installed: 自动升级开启时后端已经装完了 */
       if (res.installed) {
         setBadge('已升级到 v' + current, 'ok');
         if (btnRun) btnRun.disabled = true;
@@ -106,7 +123,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  /* —— 立即升级 —— */
+  /* —— 立即升级：后端负责下载 / 备份 / 覆盖 / 回滚，前端只等结果 —— */
   btnRun && btnRun.addEventListener('click', function () {
     if (!window.confirm('升级会覆盖主题目录下的全部文件（会先自动备份），确定继续？')) return;
     busy(btnRun, true, '升级中…');
