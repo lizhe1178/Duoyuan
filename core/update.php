@@ -5,12 +5,12 @@ if (!defined('__TYPECHO_ROOT_DIR__')) exit;
    多元主题 · 版本校验与升级（客户端）
    ------------------------------------------------------------
    版本号来源：主题根目录 index.php 头部注释的 @version（_getVersion() 解析）
-   清单来源  ：后台设置「更新清单地址」，由独立发布台（Duoyuan-发布台）发布生成
+   清单来源  ：后台设置「更新清单地址」，指向一份静态 update.json（客户端只读不写）
    接口      ：/index.php/joe/api?routeType=update_check   读清单比对
                 /index.php/joe/api?routeType=update_run     下载 → 备份 → 覆盖
    仅管理员可用；升级前把当前主题整目录改名备份，失败自动回滚。
 
-   清单（update.json）格式，由发布台生成，客户端只读不写：
+   清单（update.json）格式：
      {
        "version":   "1.3.1",                 新版版本号（要和包里 index.php 的 @version 一致）
        "package":   "https://…/Duoyuan-v1.3.1.zip",  升级包直链，必须 http(s)
@@ -97,7 +97,7 @@ if (!function_exists('_duyUpdateManifestUrl')) {
     }
     $data = json_decode((string) $raw, true);
     if (!is_array($data)) {
-      return array('ok' => false, 'msg' => '更新清单不是合法 JSON，检查发布台输出的 update.json');
+      return array('ok' => false, 'msg' => '更新清单不是合法 JSON，检查 update.json 文件内容');
     }
     $version = isset($data['version']) ? trim((string) $data['version']) : '';
     $package = isset($data['package']) ? trim((string) $data['package']) : '';
