@@ -1,0 +1,15 @@
+{
+  "name": "typecho-duoyuan-theme",
+  "version": "1.0.0",
+  "description": "多元主题 —— 基于 Joe 全功能内核的 Typecho 博客主题",
+  "main": "index.php",
+  "keywords": [
+    "duoyuan",
+    "typecho",
+    "typecho theme",
+    "多元主题",
+    "joe"
+  ],
+  "author": "多元",
+  "license": "ISC"
+}

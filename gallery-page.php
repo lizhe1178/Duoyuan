@@ -1,0 +1,54 @@
+<?php
+
+/**
+ * 图库
+ *
+ * @package custom
+ *
+ **/
+
+?>
+<!DOCTYPE html>
+<html lang="zh-CN"<?php _grayHtmlAttr(); ?>>
+
+<head>
+  <?php $this->need('public/include.php'); ?>
+  <style>
+    .joe-gallery-page .joe_detail__article { margin-bottom: 15px; }
+    .joe-gallery-page__empty {
+      padding: 60px 20px;
+      text-align: center;
+      color: var(--minor, #909399);
+      font-size: 13px;
+      border: 1px dashed var(--classB, #e4e7ed);
+      border-radius: 6px;
+    }
+    .joe-gallery-page .joe-gallery { margin-bottom: 0; }
+  </style>
+</head>
+
+<body>
+  <div id="Joe">
+    <?php $this->need('public/header.php'); ?>
+    <div class="joe_container">
+      <div class="joe_main">
+        <div class="joe_detail joe-gallery-page">
+          <h1 class="joe_detail__title"><?php $this->title() ?></h1>
+          <?php if ('' !== trim((string) $this->content)) : ?>
+            <div class="joe_detail__article">
+              <?php $this->content() ?>
+            </div>
+          <?php endif; ?>
+          <?php if (function_exists('joe_gallery') && function_exists('joe_gallery_enabled') && joe_gallery_enabled()) : ?>
+            <?php joe_gallery(array('columns' => '4')); ?>
+          <?php else : ?>
+            <div class="joe-gallery-page__empty">图库整理中，稍后再来看看吧</div>
+          <?php endif; ?>
+        </div>
+      </div>
+    </div>
+    <?php $this->need('public/footer.php'); ?>
+  </div>
+</body>
+
+</html>
