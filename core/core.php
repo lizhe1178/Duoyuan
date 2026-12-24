@@ -34,7 +34,7 @@ require_once('factory.php');
 /* 图库扩展 */
 require_once('gallery.php');
 
-/* 版本校验与升级（读 index.php 的 @version，清单来自独立发布台） */
+/* 版本校验与升级（读 index.php 的 @version，清单来自静态 update.json） */
 require_once('update.php');
 
 /* 页面加载计时 */
