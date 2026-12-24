@@ -9,6 +9,22 @@ if (!defined('__TYPECHO_ROOT_DIR__')) exit;
    接口      ：/index.php/joe/api?routeType=update_check   读清单比对
                 /index.php/joe/api?routeType=update_run     下载 → 备份 → 覆盖
    仅管理员可用；升级前把当前主题整目录改名备份，失败自动回滚。
+
+   清单（update.json）格式，由发布台生成，客户端只读不写：
+     {
+       "version":   "1.3.1",                 新版版本号（要和包里 index.php 的 @version 一致）
+       "package":   "https://…/Duoyuan-v1.3.1.zip",  升级包直链，必须 http(s)
+       "date":      "2026-12-24",
+       "changelog": ["一条改动", "另一条改动"],  也允许直接给多行字符串
+       "updated":   "2026-12-24 16:17:33"
+     }
+
+   升级落盘规则：
+     1. 下载到  usr/themes/.duy_update_<时间戳>.zip
+     2. 当前目录改名为 usr/themes/Duoyuan_backup_<版本去点>_<YmdHis>
+     3. 按包内唯一的 <主题名>/ 一支解压成新的主题目录
+     4. 任何一步失败 → 删半成品 + 把备份改名回来（回滚）
+     5. 备份只保留最近 3 份，更早的自动清理；装完从新 index.php 回读版本号
    ============================================================ */
 
 if (!function_exists('_duyUpdateManifestUrl')) {
