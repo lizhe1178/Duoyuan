@@ -685,7 +685,6 @@ function themeConfig($form)
   $JDY_RepoForks->setAttribute('class', 'joe_content joe_aside');
   $form->addInput($JDY_RepoForks);
 
-
   $JThumbnail = new Typecho_Widget_Helper_Form_Element_Textarea(
     'JThumbnail',
     NULL,
@@ -959,31 +958,6 @@ function themeConfig($form)
   $JSiteMap->setAttribute('class', 'joe_content joe_other');
   $form->addInput($JSiteMap->multiMode());
 
-  $JBTPanel = new Typecho_Widget_Helper_Form_Element_Text(
-    'JBTPanel',
-    NULL,
-    NULL,
-    '宝塔面板地址',
-    '介绍：用于统计页面获取服务器状态使用 <br>
-         例如：http://192.168.1.245:8888/ <br>
-         注意：结尾需要带有一个 / 字符！<br>
-         该功能需要去宝塔面板开启开放API，并添加白名单才可使用'
-  );
-  $JBTPanel->setAttribute('class', 'joe_content joe_other');
-  $form->addInput($JBTPanel->multiMode());
-
-  $JBTKey = new Typecho_Widget_Helper_Form_Element_Text(
-    'JBTKey',
-    NULL,
-    NULL,
-    '宝塔开放接口密钥',
-    '介绍：用于统计页面获取服务器状态使用 <br>
-         例如：thVLXFtUCCNzBShBweKTPBmw8296q8R8 <br>
-         该功能需要去宝塔面板开启开放API，并添加白名单才可使用'
-  );
-  $JBTKey->setAttribute('class', 'joe_content joe_other');
-  $form->addInput($JBTKey->multiMode());
-
   /* 评论发信 */
   $JCommentMail = new Typecho_Widget_Helper_Form_Element_Select(
     'JCommentMail',
@@ -1009,7 +983,7 @@ function themeConfig($form)
 
   $JCommentSMTPSecure = new Typecho_Widget_Helper_Form_Element_Select(
     'JCommentSMTPSecure',
-    array('ssl' => 'ssl（默认）', 'tsl' => 'tsl'),
+    array('ssl' => 'ssl（默认）', 'tls' => 'tls（STARTTLS，端口 587）'),
     'ssl',
     '加密方式',
     '介绍：用于选择登录鉴权加密方式'
@@ -1060,40 +1034,31 @@ function themeConfig($form)
   $JCommentMailPassword->setAttribute('class', 'joe_content joe_other');
   $form->addInput($JCommentMailPassword->multiMode());
 
-
-  $JGalleryIntro = '介绍：开启后获得一个独立图库：可本地上传照片，也可只填图片网址；在文章/页面正文里单独一行插入短代码 [joe-gallery] 即可显示九宫格 <br />
-         管理入口：就在上方按钮（地址带随机钥匙，只在这里显示，别人猜不到也进不来）<br />
-         存储位置：usr/uploads/joe-gallery，独立存放，不占用文章附件 <br />
-         短代码：<br />
-         [joe-gallery] 全部图片<br />
-         [joe-gallery limit="6"] 只取最新 6 张<br />
-         [joe-gallery columns="4"] 一行 4 张（2-6，默认 3）<br />
-         [joe-gallery ids="图片id1,图片id2"] 指定图片并按顺序排列';
-
-  $JGallery = new Typecho_Widget_Helper_Form_Element_Select(
-    'JGallery',
-    array(
-      'off' => '关闭（默认）',
-      'on' => '开启',
-    ),
-    'off',
-    '是否开启图库功能',
-    $JGalleryIntro
+  /* 宝塔面板（1.3.1：移到「其他设置」最下方） */
+  $JBTPanel = new Typecho_Widget_Helper_Form_Element_Text(
+    'JBTPanel',
+    NULL,
+    NULL,
+    '宝塔面板地址',
+    '介绍：用于统计页面获取服务器状态使用 <br>
+         例如：http://192.168.1.245:8888/ <br>
+         注意：结尾需要带有一个 / 字符！<br>
+         该功能需要去宝塔面板开启开放API，并添加白名单才可使用'
   );
-  $JGallery->setAttribute('class', 'joe_content joe_other');
-  $form->addInput($JGallery);
-  /* 开关正下方：带钥匙的「进入图库管理」按钮 */
-  if (function_exists('joe_gallery_manager_url')) {
-    $JGallery->description(
-      '<span style="display:block;margin:0 0 8px">'
-        . '<a class="btn btn-xs" style="background:#409eff;color:#fff;border-color:#409eff" href="'
-        . htmlspecialchars(joe_gallery_manager_url(), ENT_QUOTES, 'UTF-8')
-        . '">进入图库管理</a>'
-        . '<span style="margin-left:8px;color:#909399;font-size:12px">上传照片 / 添加网址图片 / 删除图片（地址随机生成，不需要手动输入）</span>'
-        . '</span>'
-        . $JGalleryIntro
-    );
-  }
+  $JBTPanel->setAttribute('class', 'joe_content joe_other');
+  $form->addInput($JBTPanel->multiMode());
+
+  $JBTKey = new Typecho_Widget_Helper_Form_Element_Text(
+    'JBTKey',
+    NULL,
+    NULL,
+    '宝塔开放接口密钥',
+    '介绍：用于统计页面获取服务器状态使用 <br>
+         例如：thVLXFtUCCNzBShBweKTPBmw8296q8R8 <br>
+         该功能需要去宝塔面板开启开放API，并添加白名单才可使用'
+  );
+  $JBTKey->setAttribute('class', 'joe_content joe_other');
+  $form->addInput($JBTKey->multiMode());
 
   $JBaiduToken = new Typecho_Widget_Helper_Form_Element_Text(
     'JBaiduToken',
@@ -1416,6 +1381,41 @@ function themeConfig($form)
   );
   $JDY_LawUrl->setAttribute('class', 'joe_content joe_multi');
   $form->addInput($JDY_LawUrl);
+
+  /* 图库（1.3.1：由「其他设置」迁入多元设置） */
+  $JGalleryIntro = '介绍：开启后获得一个独立图库：可本地上传照片，也可只填图片网址；在文章/页面正文里单独一行插入短代码 [joe-gallery] 即可显示九宫格 <br />
+         管理入口：就在本设置下方按钮（地址带随机钥匙，只在这里显示，别人猜不到也进不来）<br />
+         存储位置：usr/uploads/joe-gallery，独立存放，不占用文章附件 <br />
+         短代码：<br />
+         [joe-gallery] 全部图片<br />
+         [joe-gallery limit="6"] 只取最新 6 张<br />
+         [joe-gallery columns="4"] 一行 4 张（2-6，默认 3）<br />
+         [joe-gallery ids="图片id1,图片id2"] 指定图片并按顺序排列';
+
+  $JGallery = new Typecho_Widget_Helper_Form_Element_Select(
+    'JGallery',
+    array(
+      'off' => '关闭（默认）',
+      'on' => '开启',
+    ),
+    'off',
+    '图库',
+    $JGalleryIntro
+  );
+  $JGallery->setAttribute('class', 'joe_content joe_multi');
+  $form->addInput($JGallery);
+  /* 开关正下方：带钥匙的「进入图库管理」按钮 */
+  if (function_exists('joe_gallery_manager_url')) {
+    $JGallery->description(
+      '<span style="display:block;margin:0 0 8px">'
+        . '<a class="btn btn-xs" style="background:#409eff;color:#fff;border-color:#409eff" href="'
+        . htmlspecialchars(joe_gallery_manager_url(), ENT_QUOTES, 'UTF-8')
+        . '">进入图库管理</a>'
+        . '<span style="margin-left:8px;color:#909399;font-size:12px">上传照片 / 添加网址图片 / 删除图片（地址随机生成，不需要手动输入）</span>'
+        . '</span>'
+        . $JGalleryIntro
+    );
+  }
 
   $JDY_UpdateUrl = new Typecho_Widget_Helper_Form_Element_Text(
     'JDY_UpdateUrl',
