@@ -39,6 +39,36 @@ function _getThemeName()
   return "多元主题";
 };
 
+/* 读取 CHANGELOG.md 里最新一个版本段落，供后台「最新公告」展示本版本的新功能与修复
+   - 只认形如 `## 1.3.1（2026-12-25）` 的标题，取第一段
+   - 返回 array('version' => '1.3.1', 'date' => '2026-12-25', 'items' => array(...))
+   - 文件不存在、标题不匹配时返回空数组，后台显示兜底文案，不报错
+   - static 缓存：同一次请求只读一次文件 */
+function _duyChangelogLatest()
+{
+  static $cache = null;
+  if (null !== $cache) return $cache;
+  $cache = array();
+  $file = dirname(__DIR__) . '/CHANGELOG.md';
+  if (!is_file($file)) return $cache;
+  $text = (string) @file_get_contents($file);
+  if ($text === '') return $cache;
+  if (!preg_match('/^##\s*([0-9]+(?:\.[0-9]+)+)\s*(?:[（(]([^）)]*)[）)])?\s*$(.*?)(?=^##\s|\z)/msu', $text, $m)) {
+    return $cache;
+  }
+  $items = array();
+  foreach (preg_split('/\R/u', $m[3]) as $line) {
+    $line = trim($line);
+    if ($line === '' || $line[0] !== '-') continue;
+    $items[] = trim(str_replace(chr(96), '', preg_replace('/^-\s*/u', '', $line)));
+  }
+  $cache = array(
+    'version' => $m[1],
+    'date'    => isset($m[2]) ? trim($m[2]) : '',
+    'items'   => $items,
+  );
+  return $cache;
+}
 /* 读取多元外观设置（带默认值，兼容主题启用后新增字段读到 null 的情况） */
 function _getMultiOption($name, $default = '')
 {
