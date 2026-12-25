@@ -901,10 +901,13 @@ function joe_gallery_page_body($columns = 4)
     return joe_gallery_render_albums(array('columns' => $columns));
   }
 
+  /* 图库页只展示相册：有相册就只列相册（点进去看相册内照片），
+     一个相册都没建时兜底显示全部照片，免得页面空白 */
   $html = '';
   if (count(joe_gallery_albums()) > 0) {
     $html .= '<div class="joe-gallery-page__hd">相册</div>';
     $html .= joe_gallery_render_albums(array('columns' => '3'));
+    return $html;
   }
   $html .= '<div class="joe-gallery-page__hd">全部照片</div>';
   $html .= joe_gallery_render(array('columns' => $columns));
