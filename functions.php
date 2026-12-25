@@ -49,17 +49,27 @@ function themeConfig($form)
         <div class="duy-update__hd">
           <div class="duy-update__info">
             <div class="duy-update__title">多元主题版本更新</div>
-            <div class="duy-update__sub">当前版本 <b>v<?php echo _getVersion(); ?></b><span class="duy-update__badge" id="duy-update-badge">未检查</span></div>
+            <div class="duy-update__sub">当前版本 <b>v<?php echo _getVersion(); ?></b> · 版本号与仓库同步<span class="duy-update__badge" id="duy-update-badge">未检查</span></div>
           </div>
           <div class="duy-update__btns">
             <button type="button" class="btn btn-w" id="duy-update-run" disabled>立即升级</button>
           </div>
         </div>
       </div>
+      <?php $duyLog = function_exists('_duyChangelogLatest') ? _duyChangelogLatest() : array(); ?>
       <div class="duy-notice">
-        <div class="duy-notice__hd">最新公告<span class="duy-notice__meta" id="duy-notice-meta"></span></div>
+        <div class="duy-notice__hd">最新公告<span class="duy-notice__meta" id="duy-notice-meta"><?php echo !empty($duyLog) ? 'v' . htmlspecialchars($duyLog['version'], ENT_QUOTES, 'UTF-8') . ($duyLog['date'] !== '' ? ' · ' . htmlspecialchars($duyLog['date'], ENT_QUOTES, 'UTF-8') : '') : ''; ?></span></div>
         <div class="duy-notice__body" id="duy-notice-body">
-          <p class="duy-notice__tip">正在读取更新公告…</p>
+          <p class="duy-notice__tip is-new" id="duy-notice-tip" style="display:none"></p>
+          <?php if (!empty($duyLog['items'])): ?>
+            <ul class="duy-notice__list">
+              <?php foreach (array_slice($duyLog['items'], 0, 20) as $duyLine): ?>
+                <li><?php echo htmlspecialchars($duyLine, ENT_QUOTES, 'UTF-8'); ?></li>
+              <?php endforeach; ?>
+            </ul>
+          <?php else: ?>
+            <p class="duy-notice__tip">本版本没有登记公告内容，可查看主题目录下的 CHANGELOG.md。</p>
+          <?php endif; ?>
         </div>
       </div>
     </div>
@@ -1421,10 +1431,10 @@ function themeConfig($form)
     'JDY_UpdateUrl',
     NULL,
     'https://www.xs2012.cn/duoyuan/update.json',
-    '更新清单地址（update.json）',
-    '介绍：主题会请求这个地址读取最新版本号、升级包地址和更新日志，「更新升级」页签的检查与一键升级都读它 <br />
+    '版本比对地址（可选）',
+    '介绍：主题会请求这个地址读取最新版本号与升级包地址，用于版本比对和「立即升级」 <br />
          格式：可直接访问的 JSON，内容示例：{"version":"1.3.1","package":"https://你的域名/duoyuan/packages/Duoyuan-v1.3.1.zip","date":"2026-12-24","changelog":["第一条改动"]} <br />
-         注意：这个文件按更新清单格式维护；地址填一次就不用再改，每发新版只改清单里的版本号'
+         说明：版本号以仓库（GitHub）为准，主题版本与仓库同步即可，一般不填也能正常比对'
   );
   $JDY_UpdateUrl->setAttribute('class', 'joe_content joe_update');
   $form->addInput($JDY_UpdateUrl);
@@ -1437,7 +1447,7 @@ function themeConfig($form)
     ),
     'off',
     '自动升级',
-    '介绍：开启后每次打开后台都会异步检查一次清单，命中新版本直接下载安装，刷新后台即生效 <br />
+    '介绍：开启后每次打开后台都会与仓库版本比对一次，命中新版本直接下载安装，刷新后台即生效 <br />
          注意：自动安装会覆盖主题目录里的全部文件，如果你在主题里手改过代码，建议保持「关闭」'
   );
   $JDY_AutoUpdate->setAttribute('class', 'joe_content joe_update');
