@@ -8,7 +8,7 @@
  *   2. themeInit() 里挂三类钩子：
  *      ① 全局前置：微信/QQ 防洪拦截、兜底补齐 views/agree 字段、注释默认值强制；
  *      ② 站点路由：/joe/gallery 图库管理、/joe/api 开放接口（见下方 switch）、/sitemap.xml；
- *      ③ 版本更新：update_check / update_run（实现在 core/update.php，仅管理员）。
+ *      ③ 版本更新：update_check / update_run（实现在 core/update.php，仅管理员；版本号与仓库同步）。
  *   3. themeFields() 给文章/页面加自定义字段（显示方式、SEO、摘要、缩略图、视频地址）。
  *
  * 新增一个 /joe/api 接口的步骤：
@@ -34,7 +34,7 @@ require_once('factory.php');
 /* 图库扩展 */
 require_once('gallery.php');
 
-/* 版本校验与升级（读 index.php 的 @version，清单来自静态 update.json） */
+/* 版本校验与升级（读 index.php 的 @version，版本号以仓库为准） */
 require_once('update.php');
 
 /* 页面加载计时 */
