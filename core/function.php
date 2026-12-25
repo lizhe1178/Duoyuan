@@ -1,5 +1,23 @@
 <?php
-/* 获取主题当前版本号：唯一来源是主题根目录 index.php 头部注释里的 @version */
+
+/**
+ * 多元主题 · 公共函数库
+ *
+ * 放在这里的都是「模板和接口都会用到」的通用能力，按用途大致分组：
+ *   - 版本与主题标识：_getVersion() / _getThemeName()
+ *   - 多元外观取值：  _getMultiOption()
+ *   - 防洪拦截：      _duyAntiBlock()（由 core.php 的 themeInit 调用）
+ *   - 侧边栏仓库卡片：_duyRepoParse() / _duyRepoFetch() / _duyRepoNum() …
+ *   - 其它：资源地址、缩略图、时间格式化、评论处理等 Joe 体系函数
+ *
+ * 改这里的函数前先全文搜一遍调用点（模板 public/、core/、接口 route.php 都在用）。
+ */
+
+/* 获取主题当前版本号：唯一来源是主题根目录 index.php 头部注释里的 @version
+   - 只读文件前 1200 字节，避免每次把整个模板读进来
+   - 解析失败（注释被改坏）时回退到兜底值，保证后台不白屏
+   - static 缓存：同一次请求里多次调用只读一次文件
+   注意：升级、发版、公告显示的版本号都取自这里，不要另外写死版本。 */
 function _getVersion()
 {
   static $cache = null;
