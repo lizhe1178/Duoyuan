@@ -59,7 +59,7 @@ function themeConfig($form)
       <div class="duy-notice">
         <div class="duy-notice__hd">最新公告<span class="duy-notice__meta" id="duy-notice-meta"></span></div>
         <div class="duy-notice__body" id="duy-notice-body">
-          <p class="duy-notice__tip">正在读取发布台公告…</p>
+          <p class="duy-notice__tip">正在读取更新公告…</p>
         </div>
       </div>
     </div>
@@ -1424,7 +1424,7 @@ function themeConfig($form)
     '更新清单地址（update.json）',
     '介绍：主题会请求这个地址读取最新版本号、升级包地址和更新日志，「更新升级」页签的检查与一键升级都读它 <br />
          格式：可直接访问的 JSON，内容示例：{"version":"1.3.1","package":"https://你的域名/duoyuan/packages/Duoyuan-v1.3.1.zip","date":"2026-12-24","changelog":["第一条改动"]} <br />
-         注意：这个文件由独立「更新发布台」发布时生成；地址填一次就不用再改，每发新版只改发布台的版本号'
+         注意：这个文件按更新清单格式维护；地址填一次就不用再改，每发新版只改清单里的版本号'
   );
   $JDY_UpdateUrl->setAttribute('class', 'joe_content joe_update');
   $form->addInput($JDY_UpdateUrl);
