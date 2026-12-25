@@ -4,13 +4,13 @@ if (!defined('__TYPECHO_ROOT_DIR__')) exit;
 /* ============================================================
    多元主题 · 版本校验与升级（客户端）
    ------------------------------------------------------------
-   版本号来源：主题根目录 index.php 头部注释的 @version（_getVersion() 解析）
-   清单来源  ：后台设置「更新清单地址」，指向一份静态 update.json（客户端只读不写）
-   接口      ：/index.php/joe/api?routeType=update_check   读清单比对
+   版本号来源：主题根目录 index.php 头部注释的 @version（_getVersion() 解析，与仓库同步）
+   比对来源  ：后台设置「版本比对地址」，指向可选，留空用内置地址（客户端只读不写）
+   接口      ：/index.php/joe/api?routeType=update_check   比对版本
                 /index.php/joe/api?routeType=update_run     下载 → 备份 → 覆盖
    仅管理员可用；升级前把当前主题整目录改名备份，失败自动回滚。
 
-   清单（update.json）格式：
+   清单（JSON）格式：
      {
        "version":   "1.3.1",                 新版版本号（要和包里 index.php 的 @version 一致）
        "package":   "https://…/Duoyuan-v1.3.1.zip",  升级包直链，必须 http(s)
@@ -29,7 +29,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) exit;
 
 if (!function_exists('_duyUpdateManifestUrl')) {
 
-  /* 清单地址（后台设置，留空用默认） */
+  /* 版本比对地址（后台设置，留空用内置默认） */
   function _duyUpdateManifestUrl()
   {
     $url = trim((string) Helper::options()->JDY_UpdateUrl);
@@ -88,24 +88,24 @@ if (!function_exists('_duyUpdateManifestUrl')) {
     return @file_get_contents($url, false, $ctx);
   }
 
-  /* 拉清单并校验 */
+  /* 拉取版本信息并校验 */
   function _duyUpdateManifest()
   {
     $raw = _duyUpdateHttpGet(_duyUpdateManifestUrl(), 12);
     if (false === $raw || '' === trim((string) $raw)) {
-      return array('ok' => false, 'msg' => '拉取更新清单失败：' . _duyUpdateManifestUrl() . '（检查地址、证书或服务器是否允许外连）');
+      return array('ok' => false, 'msg' => '拉取版本信息失败：' . _duyUpdateManifestUrl() . '（检查地址、证书或服务器是否允许外连）');
     }
     $data = json_decode((string) $raw, true);
     if (!is_array($data)) {
-      return array('ok' => false, 'msg' => '更新清单不是合法 JSON，检查 update.json 文件内容');
+      return array('ok' => false, 'msg' => '版本信息不是合法 JSON，检查地址返回内容');
     }
     $version = isset($data['version']) ? trim((string) $data['version']) : '';
     $package = isset($data['package']) ? trim((string) $data['package']) : '';
     if ('' === $version || !preg_match('#^[0-9]+(\.[0-9]+)*$#', $version)) {
-      return array('ok' => false, 'msg' => '更新清单里的 version 缺失或格式不对');
+      return array('ok' => false, 'msg' => '版本信息里的 version 缺失或格式不对');
     }
     if ('' === $package || !preg_match('#^https?://#i', $package)) {
-      return array('ok' => false, 'msg' => '更新清单里的 package 缺失或不是 http(s) 地址');
+      return array('ok' => false, 'msg' => '版本信息里的 package 缺失或不是 http(s) 地址');
     }
     $logs = isset($data['changelog']) ? $data['changelog'] : array();
     if (is_string($logs)) $logs = preg_split('/\r\n|\r|\n/', $logs);
@@ -174,7 +174,7 @@ if (!function_exists('_duyUpdateManifestUrl')) {
       'manifest' => $man['url'],
     );
 
-    /* 自动升级：清单比本地新就直接装 */
+    /* 自动升级：仓库版本比本地新就直接装 */
     if ($need && 'on' === (string) Helper::options()->JDY_AutoUpdate) {
       $ins = _duyUpdateInstall($man['version'], $man['package']);
       $payload['auto'] = true;
