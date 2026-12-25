@@ -125,5 +125,12 @@ function _parseContent($post, $login)
         $content = preg_replace('/{copy([^}]*)\/}/SU', '<joe-copy $1></joe-copy>', $content);
     }
 
+    /* 图库短代码：[joe-gallery]、[joe-gallery albums]、[joe-gallery album="相册名"] …
+       主题正文是走本函数输出的（不走 Typecho 的 contentEx 钩子），所以图库的
+       短代码替换必须在这里接一次，否则写进文章里不会生效。函数在 core/gallery.php。 */
+    if (stripos($content, '[joe-gallery') !== false && function_exists('joe_gallery_content')) {
+        $content = joe_gallery_content($content, $post);
+    }
+
     echo $content;
 }

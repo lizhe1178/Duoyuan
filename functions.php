@@ -1392,12 +1392,14 @@ function themeConfig($form)
   $JDY_LawUrl->setAttribute('class', 'joe_content joe_multi');
   $form->addInput($JDY_LawUrl);
 
-  /* 图库（1.3.1：由「其他设置」迁入多元设置） */
-  $JGalleryIntro = '介绍：开启后获得一个独立图库：可本地上传照片，也可只填图片网址；在文章/页面正文里单独一行插入短代码 [joe-gallery] 即可显示九宫格 <br />
+  /* 图库（1.3.1：由「其他设置」迁入多元设置；1.3.2 加相册） */
+  $JGalleryIntro = '介绍：开启后获得一个独立图库：可自由创建相册（如「李哲的相册」「老婆的相册」），把照片传进指定相册；也可只填图片网址 <br />
          管理入口：就在本设置下方按钮（地址带随机钥匙，只在这里显示，别人猜不到也进不来）<br />
-         存储位置：usr/uploads/joe-gallery，独立存放，不占用文章附件 <br />
+         存储位置：usr/uploads/joe-gallery，独立存放，不占用文章附件；删相册不删照片 <br />
          短代码：<br />
-         [joe-gallery] 全部图片<br />
+         [joe-gallery albums] 相册封面墙（点相册进入看照片，推荐）<br />
+         [joe-gallery album="相册名"] 只显示某个相册（写相册名或 id 都行）<br />
+         [joe-gallery] 全部照片<br />
          [joe-gallery limit="6"] 只取最新 6 张<br />
          [joe-gallery columns="4"] 一行 4 张（2-6，默认 3）<br />
          [joe-gallery ids="图片id1,图片id2"] 指定图片并按顺序排列';
@@ -1421,7 +1423,7 @@ function themeConfig($form)
         . '<a class="btn btn-xs" style="background:#409eff;color:#fff;border-color:#409eff" href="'
         . htmlspecialchars(joe_gallery_manager_url(), ENT_QUOTES, 'UTF-8')
         . '">进入图库管理</a>'
-        . '<span style="margin-left:8px;color:#909399;font-size:12px">上传照片 / 添加网址图片 / 删除图片（地址随机生成，不需要手动输入）</span>'
+        . '<span style="margin-left:8px;color:#909399;font-size:12px">新建相册 / 上传照片到相册 / 移动 / 删除（地址随机生成，不需要手动输入）</span>'
         . '</span>'
         . $JGalleryIntro
     );

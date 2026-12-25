@@ -24,6 +24,18 @@
       border-radius: 6px;
     }
     .joe-gallery-page .joe-gallery { margin-bottom: 0; }
+    /* 相册区与照片区的小标题（1.3.2 相册） */
+    .joe-gallery-page__hd {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--routine, #303133);
+      margin: 22px 0 12px;
+      padding-left: 10px;
+      border-left: 3px solid var(--theme, #409eff);
+      line-height: 1;
+    }
+    .joe-gallery-page__hd:first-child { margin-top: 0; }
+    .joe-gallery-page__body { padding-bottom: 10px; }
   </style>
 </head>
 
@@ -39,8 +51,8 @@
               <?php $this->content() ?>
             </div>
           <?php endif; ?>
-          <?php if (function_exists('joe_gallery') && function_exists('joe_gallery_enabled') && joe_gallery_enabled()) : ?>
-            <?php joe_gallery(array('columns' => '4')); ?>
+          <?php if (function_exists('joe_gallery_page_body') && function_exists('joe_gallery_enabled') && joe_gallery_enabled()) : ?>
+            <div class="joe-gallery-page__body"><?php echo joe_gallery_page_body(4); ?></div>
           <?php else : ?>
             <div class="joe-gallery-page__empty">图库整理中，稍后再来看看吧</div>
           <?php endif; ?>
