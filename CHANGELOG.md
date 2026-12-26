@@ -27,6 +27,13 @@
 - 取列表或单条渲染失败时只写 `error_log` 并跳过，不再让侧栏把整页拖成 500。
 - 开关选项文案由「开启，并显示 N 条最新文章」改为「开启，随机显示 N 条文章」，与实际行为一致（原来是随机，不是最新）。
 
+**后台 · 版本面板改为仓库比对**
+- 取消「立即升级」按钮，后台不再下载、解压、覆盖任何文件：升级改为去仓库下 zip、按说明手动覆盖，避免自动覆盖把用户手改的样式或数据冲掉。
+- 版本比对改为直接读 GitHub 仓库 `main` 分支的 `index.php`：依次尝试 `raw.githubusercontent.com` → jsdelivr / fastly / gcore 节点，正则取 `@version`，成功即返回；结果缓存 10 分钟，写 `usr/uploads/duy_update_version.json`，不再依赖自建清单地址。
+- 面板里的版本号变成链接：点一下会在新窗口打开仓库，同时弹出「手动覆盖说明」对话框（解压到 `usr/themes/` 的哪一层、覆盖前备份旧目录、主题设置存在 `options` 表不受影响、相册文件在 `usr/uploads/joe-gallery/`、覆盖后刷新后台即读到新版本号）。
+- 接口 `routeType=update_check` 只返回 `current / latest / needUpdate / repoUrl / zipUrl / source / cached`，删除 `update_run` 路由与下载安装、整目录备份、回滚、备份保留 3 份等一整套逻辑。
+- 删除「版本比对地址」「自动升级」两个设置项（原 `JDY_UpdateUrl` / `JDY_AutoUpdate`），界面上不再出现无处可调的开关。
+
 **版本**
 - `index.php` 版本号更新为 1.3.2，`core/function.php` 的 `_getVersion()` 兜底值同步。
 

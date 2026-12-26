@@ -44,15 +44,54 @@ function themeConfig($form)
       <div class="duy-update" id="duy-update"
         data-api="<?php echo htmlspecialchars(_duyUpdateApiBase(), ENT_QUOTES, 'UTF-8'); ?>"
         data-version="<?php echo htmlspecialchars(_getVersion(), ENT_QUOTES, 'UTF-8'); ?>"
-        data-auto="<?php echo (string) Helper::options()->JDY_AutoUpdate === 'on' ? '1' : '0'; ?>"
-        data-manifest="<?php echo htmlspecialchars(_duyUpdateManifestUrl(), ENT_QUOTES, 'UTF-8'); ?>">
+        data-repo="<?php echo htmlspecialchars(_duyUpdateRepoUrl(), ENT_QUOTES, 'UTF-8'); ?>"
+        data-zip="<?php echo htmlspecialchars(_duyUpdateZipUrl(), ENT_QUOTES, 'UTF-8'); ?>">
         <div class="duy-update__hd">
           <div class="duy-update__info">
             <div class="duy-update__title">多元主题版本更新</div>
-            <div class="duy-update__sub">当前版本 <b>v<?php echo _getVersion(); ?></b> · 版本号与仓库同步<span class="duy-update__badge" id="duy-update-badge">未检查</span></div>
+            <div class="duy-update__sub">
+              当前版本
+              <a class="duy-update__ver" id="duy-update-ver" href="<?php echo htmlspecialchars(_duyUpdateRepoUrl(), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">v<?php echo _getVersion(); ?></a>
+              · 版本号与仓库同步
+              <span class="duy-update__badge" id="duy-update-badge">未检查</span>
+            </div>
+            <div class="duy-update__hint" id="duy-update-hint">点击上面的版本号：打开仓库下载 zip，同时弹出手动覆盖说明</div>
           </div>
-          <div class="duy-update__btns">
-            <button type="button" class="btn btn-w" id="duy-update-run" disabled>立即升级</button>
+        </div>
+      </div>
+      <div class="duy-modal" id="duy-modal" hidden>
+        <div class="duy-modal__mask" data-duy-close></div>
+        <div class="duy-modal__panel" role="dialog" aria-modal="true" aria-labelledby="duy-modal-title">
+          <div class="duy-modal__hd">
+            <span id="duy-modal-title">升级方式：去仓库下载，手动覆盖</span>
+            <button type="button" class="duy-modal__x" data-duy-close aria-label="关闭">×</button>
+          </div>
+          <div class="duy-modal__body">
+            <p class="duy-modal__lead">已经帮你打开仓库页面。下载 <b>main</b> 分支的 zip，按下面三步覆盖，别整包乱丢。</p>
+            <ol class="duy-modal__steps">
+              <li>
+                <b>解压位置</b>：解压到站点的 <code>usr/themes/</code>，最终要得到 <code>usr/themes/Duoyuan/index.php</code>。
+                仓库包解开是 <code>Duoyuan-main/</code> 一支，先改名成 <code>Duoyuan</code> 再覆盖，或把里面的文件拷进已有的 <code>Duoyuan/</code>。
+              </li>
+              <li>
+                <b>先保存数据（很重要）</b>
+                <ul>
+                  <li>旧主题整个目录复制一份，改名 <code>Duoyuan_backup_日期</code>，出问题直接换回来；</li>
+                  <li>主题设置存在数据库 <code>options</code> 表的 <code>theme:Duoyuan</code>，只覆盖主题文件不会动它，但改过设置建议先截图；</li>
+                  <li>图库相册在 <code>usr/uploads/joe-gallery/</code>（<code>gallery.json</code> + 照片），不在主题目录内，覆盖不会删，稳妥起见一起备份；</li>
+                  <li>直接改过主题里的 CSS / JS，先把改过的文件抄出来。</li>
+                </ul>
+              </li>
+              <li>
+                <b>覆盖后刷新后台</b>：版本号读的是 <code>index.php</code> 里的 <code>@version</code>，刷新即变成新版本；前台记得清一次缓存。
+              </li>
+            </ol>
+            <p class="duy-modal__note">本主题不内置一键升级，也不会自动下载覆盖，升级由你在服务器上手动完成。</p>
+          </div>
+          <div class="duy-modal__ft">
+            <a class="duy-modal__btn is-primary" id="duy-modal-repo" href="<?php echo htmlspecialchars(_duyUpdateRepoUrl(), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">打开仓库</a>
+            <a class="duy-modal__btn" id="duy-modal-zip" href="<?php echo htmlspecialchars(_duyUpdateZipUrl(), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">直接下载 zip</a>
+            <button type="button" class="duy-modal__btn" data-duy-close>知道了</button>
           </div>
         </div>
       </div>
@@ -1494,30 +1533,4 @@ function themeConfig($form)
         . $JGalleryIntro
     );
   }
-
-  $JDY_UpdateUrl = new Typecho_Widget_Helper_Form_Element_Text(
-    'JDY_UpdateUrl',
-    NULL,
-    'https://www.xs2012.cn/duoyuan/update.json',
-    '版本比对地址（可选）',
-    '介绍：主题会请求这个地址读取最新版本号与升级包地址，用于版本比对和「立即升级」 <br />
-         格式：可直接访问的 JSON，内容示例：{"version":"1.3.1","package":"https://你的域名/duoyuan/packages/Duoyuan-v1.3.1.zip","date":"2026-12-24","changelog":["第一条改动"]} <br />
-         说明：版本号以仓库（GitHub）为准，主题版本与仓库同步即可，一般不填也能正常比对'
-  );
-  $JDY_UpdateUrl->setAttribute('class', 'joe_content joe_update');
-  $form->addInput($JDY_UpdateUrl);
-
-  $JDY_AutoUpdate = new Typecho_Widget_Helper_Form_Element_Radio(
-    'JDY_AutoUpdate',
-    array(
-      'off' => '关闭（默认，只在后台手动检查 / 手动升级）',
-      'on' => '开启（进后台自动检查一次，发现新版本直接安装）'
-    ),
-    'off',
-    '自动升级',
-    '介绍：开启后每次打开后台都会与仓库版本比对一次，命中新版本直接下载安装，刷新后台即生效 <br />
-         注意：自动安装会覆盖主题目录里的全部文件，如果你在主题里手改过代码，建议保持「关闭」'
-  );
-  $JDY_AutoUpdate->setAttribute('class', 'joe_content joe_update');
-  $form->addInput($JDY_AutoUpdate);
 } ?>

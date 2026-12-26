@@ -3,9 +3,9 @@
    ------------------------------------------------------------
    结构（PHP 在 functions.php 的 joe_config__notice 段渲染）：
      .joe_config__notice
-       ├── .duy-update           版本面板（表格头 + 按钮）
-       │     ├── .duy-update__hd / __info / __title / __sub / __badge
-       │     └── .duy-update__btns > .btn / .btn-w
+       ├── .duy-update           版本面板（当前版本文本 + 状态徽章 + 一行提示）
+       │     ├── .duy-update__hd / __info / __title / __sub / __ver / __badge / __hint
+       ├── .duy-modal            点版本号弹出的「手动覆盖说明」对话框（默认 hidden）
        └── .duy-notice           公告正文（更新清单渲染）
              ├── .duy-notice__hd / __meta
              └── .duy-notice__body > __list / __tip
@@ -13,7 +13,8 @@
    约定：
      - 面板本身是卡片样式；嵌进公告卡片后由后面的覆盖规则抹掉外框，只留一条分隔线；
      - 徽章配色用 is-ing / is-ok / is-new / is-err 四个状态类，JS 只切 class；
-     - 所有尺寸沿用 Element UI 的视觉（38 高按钮、19 圆角、#409eff 主色），与后台其余控件一致。
+     - 面板不再有「立即升级」按钮：升级走仓库下载 + 手动覆盖，说明放 .duy-modal 里；
+     - 尺寸沿用 Element UI 的视觉（38 高按钮、19 圆角、#409eff 主色），与后台其余控件一致。
    ============================================================ */
 
 /* ---------- 1. 面板外壳与头部 ---------- */
@@ -52,9 +53,32 @@
   color: #8a919f;
 }
 
-.duy-update__sub b {
+/* 版本号本身就是入口：蓝色、虚线下划线，提示可以点 */
+.duy-update__sub .duy-update__ver {
+  display: inline-block;
   color: #409eff;
   font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(64, 158, 255, .55);
+  padding: 0 1px;
+  transition: color .2s, border-color .2s;
+}
+
+.duy-update__sub .duy-update__ver:hover {
+  color: #1f7ee6;
+  border-bottom-color: #1f7ee6;
+}
+
+/* 面板底部一行说明：常态灰字，有新版本时变橙 */
+.duy-update__hint {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #8a919f;
+}
+
+.duy-update__hint.is-new {
+  color: #e6a23c;
 }
 
 /* ---------- 2. 状态徽章（未检查 / 检查中 / 有新版本 / 已是最新 / 升级中 / 失败） ---------- */
@@ -91,60 +115,172 @@
   color: #c45656;
 }
 
-/* ---------- 3. 按钮：默认白底描边，.btn-w 为主按钮（立即升级） ---------- */
-.duy-update__btns {
+/* ---------- 3. 手动覆盖说明对话框 ---------- */
+.duy-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
   display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
 }
 
-.duy-update__btns .btn {
+.duy-modal[hidden] {
+  display: none;
+}
+
+.duy-modal__mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, .48);
+  backdrop-filter: blur(2px);
+}
+
+.duy-modal__panel {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px -20px rgba(15, 23, 42, .45);
+  overflow: hidden;
+}
+
+.duy-modal__hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #eceff3;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2329;
+}
+
+.duy-modal__x {
+  border: 0;
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+  color: #a4abb6;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.duy-modal__x:hover {
+  color: #606266;
+}
+
+.duy-modal__body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  font-size: 13.5px;
+  line-height: 1.85;
+  color: #4b5563;
+}
+
+.duy-modal__lead {
+  margin: 0 0 12px;
+  color: #303133;
+}
+
+.duy-modal__steps {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+
+.duy-modal__steps > li {
+  list-style: decimal;
+  margin: 0 0 10px;
+}
+
+.duy-modal__steps ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.duy-modal__steps ul li {
+  list-style: disc;
+  margin: 2px 0;
+  color: #5c6470;
+}
+
+.duy-modal code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f4f6f8;
+  color: #c7254e;
+  font-size: 12.5px;
+  font-family: Menlo, Consolas, monospace;
+}
+
+.duy-modal__note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f7f8fa;
+  color: #8a919f;
+  font-size: 12.5px;
+}
+
+.duy-modal__ft {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-top: 1px solid #eceff3;
+  background: #fcfcfd;
+}
+
+.duy-modal__btn {
   display: inline-block;
-  padding: 0 22px;
-  height: 38px;
-  line-height: 38px;
+  padding: 0 20px;
+  height: 36px;
+  line-height: 34px;
   border: 1px solid #dcdfe6;
-  border-radius: 19px;
+  border-radius: 18px;
   background: #fff;
   color: #606266;
-  font-size: 14px;
+  font-size: 13.5px;
+  text-decoration: none;
   cursor: pointer;
   transition: all .2s;
 }
 
-.duy-update__btns .btn:hover {
+.duy-modal__btn:hover {
   border-color: #409eff;
   color: #409eff;
 }
 
-.duy-update__btns .btn-w {
+.duy-modal__btn.is-primary {
   border-color: #409eff;
   background: #409eff;
   color: #fff;
 }
 
-.duy-update__btns .btn-w:hover {
+.duy-modal__btn.is-primary:hover {
   background: #66b1ff;
   border-color: #66b1ff;
   color: #fff;
 }
 
-/* 无新版本时「立即升级」置灰（JS 设 disabled） */
-.duy-update__btns .btn:disabled {
-  opacity: .55;
-  cursor: not-allowed;
-}
-
-/* ---------- 4. 窄屏：标题与按钮分两行，按钮自动平分宽度 ---------- */
+/* ---------- 4. 窄屏：对话框贴满宽度，标题与提示分两行 ---------- */
 @media (max-width: 768px) {
   .duy-update__hd {
     align-items: flex-start;
   }
-  .duy-update__btns {
-    width: 100%;
+  .duy-modal__panel {
+    max-height: 90vh;
   }
-  .duy-update__btns .btn {
+  .duy-modal__ft .duy-modal__btn {
     flex: 1;
+    text-align: center;
   }
 }
 

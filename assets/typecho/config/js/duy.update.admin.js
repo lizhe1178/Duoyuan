@@ -1,128 +1,115 @@
 /**
- * 多元主题 · 后台「最新公告」里的版本更新脚本
+ * 多元主题 · 后台「最新公告」里的版本更新脚本（只读比对，不做安装）
  *
- * 它在页面上的位置：设置外观 → 最新公告（.joe_config__notice）
- *   ├── #duy-update       版本面板：当前版本 + 状态徽章 + 立即升级
- *   └── #duy-notice-body  公告正文：由服务端读 CHANGELOG 的版本条目渲染，脚本不再覆盖正文
+ * 位置：设置外观 → 最新公告
+ *   ├── #duy-update        版本面板：当前版本（可点，跳仓库）+ 比对徽章 + 一行提示
+ *   └── #duy-notice-body   公告正文：服务端按 CHANGELOG 渲染本版本改动，脚本不覆盖
  *
  * 行为：
- *   - 没有「检查更新」按钮：进入后台就静默调一次 update_check，比对结果直接体现在徽章上；
- *   - 有新版本 → 徽章「有新版本 vX」+ 点亮「立即升级」；已最新 → 按钮置灰；
- *   - 点「立即升级」→ 二次确认 → POST update_run（后端下载、备份、覆盖、回滚）→ 成功后刷新；
- *   - 版本比对地址 / 自动升级两个设置项在这里被隐藏（值照常保存，默认值内置在 core/update.php）。
+ *   - 进后台静默调一次 update_check，后端会去 GitHub 仓库 main 分支的 index.php 读 @version
+ *     （raw.githubusercontent.com → jsdelivr 各节点依次尝试，结果缓存 10 分钟）；
+ *   - 有新版本 → 徽章「仓库已到 vX」；已最新 → 徽章「已是最新 vX」；
+ *   - 点版本号：照常在新窗口打开仓库（a 标签默认行为），同时弹出「手动覆盖说明」对话框；
+ *   - 没有「立即升级」按钮，也没有自动下载覆盖：升级由用户下载 zip 手动完成。
  *
- * 接口：/index.php/joe/api?routeType=update_check | update_run（仅管理员）
- * 版本号来自主题根 index.php 的 @version（与仓库同步），由 PHP 渲染进 data-version，JS 不自己做版本比较。
+ * 接口：/index.php/joe/api?routeType=update_check（仅管理员）
  */
 
 document.addEventListener('DOMContentLoaded', function () {
   var box = document.getElementById('duy-update');
   if (!box) return;
 
-  /* 版本比对地址 / 自动升级两个设置项不在界面上展示：值仍然正常保存，默认值内置 */
-  ['JDY_UpdateUrl', 'JDY_AutoUpdate'].forEach(function (name) {
-    var el = document.querySelector('[name="' + name + '"]');
-    var li = el && el.closest ? el.closest('li') : null;
-    if (li) li.style.display = 'none';
-  });
-
   var badge = document.getElementById('duy-update-badge');
-  var btnRun = document.getElementById('duy-update-run');
+  var hint = document.getElementById('duy-update-hint');
+  var verLink = document.getElementById('duy-update-ver');
+  var modal = document.getElementById('duy-modal');
+
   var api = box.getAttribute('data-api');
+  var repoUrl = box.getAttribute('data-repo') || '';
+  var zipUrl = box.getAttribute('data-zip') || '';
   var current = box.getAttribute('data-version') || '';
 
-  /* 徽章状态：is-ing 进行中 / is-new 有新版本 / is-ok 正常 / is-err 失败（配色见 CSS） */
+  /* 详情里的仓库 / zip 链接以后端给的为准，避免 JS 里写死两处 */
+  var repoLink = document.getElementById('duy-modal-repo');
+  var zipLink = document.getElementById('duy-modal-zip');
+  if (repoUrl) {
+    if (repoLink) repoLink.href = repoUrl;
+    if (verLink) verLink.href = repoUrl;
+  }
+  if (zipUrl && zipLink) zipLink.href = zipUrl;
+
+  /* 徽章：is-ing 比对中 / is-new 仓库有新版 / is-ok 已最新 / is-err 比对失败 */
   function setBadge(text, type) {
     if (!badge) return;
     badge.textContent = text;
     badge.className = 'duy-update__badge' + (type ? ' is-' + type : '');
   }
 
-  /* 统一拼接口地址；带时间戳避免浏览器缓存 GET 结果 */
-  function request(route, method) {
-    var url = api + (api.indexOf('?') > -1 ? '&' : '?') + 'routeType=' + route + '&_=' + Date.now();
-    return fetch(url, {
-      method: method || 'GET',
+  function setHint(text, isNew) {
+    if (!hint) return;
+    if (!text) { hint.textContent = ''; hint.style.display = 'none'; return; }
+    hint.textContent = text;
+    hint.className = 'duy-update__hint' + (isNew ? ' is-new' : '');
+    hint.style.display = '';
+  }
+
+  /* 对话框开关：遮罩、关闭按钮、Esc 都能关 */
+  function openModal() {
+    if (!modal) return;
+    modal.hidden = false;
+    document.documentElement.style.overflow = 'hidden';
+    var first = modal.querySelector('.duy-modal__btn.is-primary');
+    if (first) first.focus();
+  }
+
+  function closeModal() {
+    if (!modal) return;
+    modal.hidden = true;
+    document.documentElement.style.overflow = '';
+  }
+
+  if (modal) {
+    modal.addEventListener('click', function (e) {
+      if (e.target.hasAttribute('data-duy-close')) closeModal();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !modal.hidden) closeModal();
+    });
+  }
+
+  /* 点版本号：先弹说明，a 标签的默认跳转照样在——仓库在新窗口打开，说明留在这个窗口 */
+  verLink && verLink.addEventListener('click', function () {
+    openModal();
+  });
+
+  /* 比对一次：拼接口地址带时间戳，避免命中浏览器缓存 */
+  function check() {
+    if (!api) { setBadge('未配置接口', 'err'); return; }
+    setBadge('比对中', 'ing');
+    var url = api + (api.indexOf('?') > -1 ? '&' : '?') + 'routeType=update_check&_=' + Date.now();
+    fetch(url, {
+      method: 'GET',
       credentials: 'same-origin',
       headers: { 'X-Requested-With': 'XMLHttpRequest' }
-    }).then(function (r) { return r.json(); });
-  }
-
-  /* 按钮忙碌态：文字替换 + 禁点，结束时还原原文案 */
-  function busy(btn, on, text) {
-    if (!btn) return;
-    if (on) {
-      btn.dataset.text = btn.textContent;
-      btn.textContent = text || '处理中…';
-      btn.disabled = true;
-    } else {
-      btn.textContent = btn.dataset.text || btn.textContent;
-      btn.disabled = false;
-    }
-  }
-
-  /* —— 公告正文由服务端按本版本的新功能 / 修复渲染：这里只写一行提示，不覆盖正文 —— */
-  function setTip(text, isNew) {
-    var tip = document.getElementById('duy-notice-tip');
-    if (!tip) return;
-    if (!text) { tip.style.display = 'none'; tip.textContent = ''; return; }
-    tip.textContent = text;
-    tip.className = 'duy-notice__tip' + (isNew ? ' is-new' : '');
-    tip.style.display = '';
-  }
-
-  /* —— 进后台自动比对一次：改徽章 + 决定「立即升级」能不能点 —— */
-  function check() {
-    setBadge('检查中', 'ing');
-    return request('update_check').then(function (res) {
+    }).then(function (r) { return r.json(); }).then(function (res) {
       if (!res || !res.code) {
-        setBadge('检查失败', 'err');
-        setTip('暂时比对不到仓库版本：' + ((res && res.msg) || '接口无响应'));
+        setBadge('比对失败', 'err');
+        setHint((res && res.msg) || '读不到仓库版本，稍后再试；不影响正常使用。', false);
         return;
       }
       current = res.current || current;
-      setTip('');
-      /* installed: 自动升级开启时后端已经装完了 */
-      if (res.installed) {
-        setBadge('已升级到 v' + current, 'ok');
-        setTip('已升级到 v' + current + '，本版本改动见下方公告。', true);
-        if (btnRun) btnRun.disabled = true;
-        return;
-      }
       if (res.needUpdate) {
-        setBadge('有新版本 v' + res.latest, 'new');
-        setTip('仓库已发布 v' + res.latest + '，点上方「立即升级」即可更新。', true);
-        if (btnRun) btnRun.disabled = false;
+        setBadge('仓库已到 v' + res.latest, 'new');
+        setHint('仓库已经是 v' + res.latest + '，本地还停在 v' + current + '：点上面的版本号去仓库下载，按弹窗里的位置和备份说明覆盖。', true);
       } else {
         setBadge('已是最新 v' + current, 'ok');
-        if (btnRun) btnRun.disabled = true;
+        setHint('点击上面的版本号：打开仓库下载 zip，同时弹出手动覆盖说明');
       }
     }).catch(function () {
       setBadge('网络错误', 'err');
-      setTip('读取版本信息失败，稍后重试。');
+      setHint('读取仓库版本失败，稍后刷新后台再试。', false);
     });
   }
-
-  /* —— 立即升级：后端负责下载 / 备份 / 覆盖 / 回滚，前端只等结果 —— */
-  btnRun && btnRun.addEventListener('click', function () {
-    if (!window.confirm('升级会覆盖主题目录下的全部文件（会先自动备份），确定继续？')) return;
-    busy(btnRun, true, '升级中…');
-    setBadge('升级中', 'ing');
-    request('update_run', 'POST').then(function (res) {
-      busy(btnRun, false);
-      if (res && res.code) {
-        setBadge('已升级到 v' + res.to, 'ok');
-        btnRun.disabled = true;
-        setTimeout(function () { location.reload(); }, 1500);
-      } else {
-        setBadge('升级失败', 'err');
-        window.alert((res && res.msg) || '升级失败，稍后再试');
-      }
-    }).catch(function () {
-      busy(btnRun, false);
-      setBadge('升级失败', 'err');
-    });
-  });
 
   check();
 });
