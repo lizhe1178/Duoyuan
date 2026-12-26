@@ -8,15 +8,66 @@ $dyNightMode = $dy['night'];
 <script>
   (function () {
     var html = document.documentElement;
-    /* 访客上次的选择优先 */
-    if (localStorage.getItem("data-night")) html.setAttribute("data-night", "night");
-    <?php if ($dyNightMode === 'night') : ?>
-    /* 多元设置：首次访问即深色，切换后仍以访客选择为准 */
-    if (!localStorage.getItem("data-night")) {
-      html.setAttribute("data-night", "night");
-      localStorage.setItem("data-night", "night");
+    /* 深色模式的四种策略（多元设置 → 深色模式状态）：
+         auto     跟随访客系统（默认）：prefers-color-scheme 深色就深色
+         schedule 定时切换：06:00–19:59 白天，20:00–05:59 深色（时间固定，不可设置）
+         light    自选白天
+         night    自选夜间
+       访客用右下角月亮按钮手动切换后，长期记忆（localStorage: data-night = night|light）；
+       定时模式下手动切换只记到本次会话（sessionStorage），关掉浏览器后重新按时段走。 */
+    var mode = <?php echo json_encode($dyNightMode); ?> || 'auto';
+    window.DUY_NIGHT_MODE = mode;
+
+    var store = null, session = null;
+    try {
+      store = localStorage.getItem('data-night');
+      session = sessionStorage.getItem('duy-night-session');
+    } catch (e) {}
+
+    function systemPref() {
+      try {
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'light';
+      } catch (e) {
+        return 'light';
+      }
     }
-    <?php endif; ?>
+
+    function byClock() {
+      var h = new Date().getHours();
+      /* 6:00 起算白天，20:00 转深色（19:59 仍是白天） */
+      return (h >= 6 && h < 20) ? 'light' : 'night';
+    }
+
+    var want;
+    if (mode === 'schedule') {
+      want = (session === 'night' || session === 'light') ? session : byClock();
+    } else if (store === 'night' || store === 'light') {
+      want = store;                    /* 访客手动选过就听访客的 */
+    } else if (mode === 'night') {
+      want = 'night';
+    } else if (mode === 'light') {
+      want = 'light';
+    } else {
+      want = systemPref();             /* 跟随访客 */
+    }
+
+    if (want === 'night') html.setAttribute('data-night', 'night');
+
+    /* 跟随访客时，系统在页面开着的时候改了配色也跟着变（访客手动选过就不再插手） */
+    if (mode === 'auto' && store !== 'night' && store !== 'light') {
+      try {
+        var mq = window.matchMedia('(prefers-color-scheme: dark)');
+        var follow = function () {
+          var picked = null;
+          try { picked = localStorage.getItem('data-night'); } catch (e) {}
+          if (picked === 'night' || picked === 'light') return;
+          if (mq.matches) html.setAttribute('data-night', 'night');
+          else html.removeAttribute('data-night');
+        };
+        mq.addEventListener ? mq.addEventListener('change', follow) : mq.addListener(follow);
+      } catch (e) {}
+    }
+
     <?php if ($dyBodyClass !== '') : ?>
     html.className += " <?php echo $dyBodyClass ?>";
     <?php endif; ?>

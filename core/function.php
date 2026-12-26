@@ -150,11 +150,17 @@ function _getMultiVars()
 function _getAssets($assets, $type = true)
 {
   $assetsURL = "";
-  // 是否本地化资源
+  // 是否本地化资源（后台填了 CDN 地址就走 CDN，不追缓存钥匙）
   if (Helper::options()->JAssetsURL) {
     $assetsURL = Helper::options()->JAssetsURL . '/' . $assets;
   } else {
     $assetsURL = Helper::options()->themeUrl . '/' . $assets;
+    /* 本地资源追加 ?v=文件最后修改时间：改完样式/脚本访客刷新就是新的，
+       不用再教人强刷（主题升级包覆盖文件后 mtime 也会变）。 */
+    $localFile = dirname(__DIR__) . '/' . $assets;
+    if (is_file($localFile)) {
+      $assetsURL .= '?v=' . filemtime($localFile);
+    }
   }
   if ($type) echo $assetsURL;
   else return  $assetsURL;

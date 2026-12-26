@@ -1,26 +1,29 @@
 document.addEventListener("DOMContentLoaded", () => {
-  /* 初始化昼夜模式 */
+  /* 初始化昼夜模式：状态以服务器/前端脚本算好的 html[data-night] 为准，
+     这里只负责同步右下角月亮按钮的两个图标，并在点击时切换 + 记住选择 */
   {
-    if (localStorage.getItem("data-night")) {
-      $(".joe_action_item.mode .icon-1").addClass("active");
-      $(".joe_action_item.mode .icon-2").removeClass("active");
-    } else {
-      $("html").removeAttr("data-night");
-      $(".joe_action_item.mode .icon-1").removeClass("active");
-      $(".joe_action_item.mode .icon-2").addClass("active");
-    }
+    const isNight = () => document.documentElement.getAttribute("data-night") === "night";
+    const syncIcons = () => {
+      $(".joe_action_item.mode .icon-1").toggleClass("active", isNight());
+      $(".joe_action_item.mode .icon-2").toggleClass("active", !isNight());
+    };
+    syncIcons();
     $(".joe_action_item.mode").on("click", () => {
-      if (localStorage.getItem("data-night")) {
-        $(".joe_action_item.mode .icon-1").removeClass("active");
-        $(".joe_action_item.mode .icon-2").addClass("active");
-        $("html").removeAttr("data-night");
-        localStorage.removeItem("data-night");
-      } else {
-        $(".joe_action_item.mode .icon-1").addClass("active");
-        $(".joe_action_item.mode .icon-2").removeClass("active");
+      const toNight = !isNight();
+      if (toNight) {
         $("html").attr("data-night", "night");
-        localStorage.setItem("data-night", "night");
+      } else {
+        $("html").removeAttr("data-night");
       }
+      try {
+        if (window.DUY_NIGHT_MODE === "schedule") {
+          /* 定时模式：手动切换只记本次会话，下次打开仍按 6:00 / 20:00 走 */
+          sessionStorage.setItem("duy-night-session", toNight ? "night" : "light");
+        } else {
+          localStorage.setItem("data-night", toNight ? "night" : "light");
+        }
+      } catch (e) {}
+      syncIcons();
     });
   }
 

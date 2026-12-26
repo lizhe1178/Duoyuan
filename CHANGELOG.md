@@ -30,9 +30,24 @@
 **后台 · 版本面板改为仓库比对**
 - 取消「立即升级」按钮，后台不再下载、解压、覆盖任何文件：升级改为去仓库下 zip、按说明手动覆盖，避免自动覆盖把用户手改的样式或数据冲掉。
 - 版本比对改为直接读 GitHub 仓库 `main` 分支的 `index.php`：依次尝试 `raw.githubusercontent.com` → jsdelivr / fastly / gcore 节点，正则取 `@version`，成功即返回；结果缓存 10 分钟，写 `usr/uploads/duy_update_version.json`，不再依赖自建清单地址。
-- 面板里的版本号变成链接：点一下会在新窗口打开仓库，同时弹出「手动覆盖说明」对话框（解压到 `usr/themes/` 的哪一层、覆盖前备份旧目录、主题设置存在 `options` 表不受影响、相册文件在 `usr/uploads/joe-gallery/`、覆盖后刷新后台即读到新版本号）。
+- 面板里的版本号变成链接：点一下只弹出「手动覆盖说明」对话框（解压到 `usr/themes/` 的哪一层、覆盖前备份旧目录、主题设置存在 `options` 表不受影响、相册文件在 `usr/uploads/joe-gallery/`、覆盖后刷新后台即读到新版本号），**不自动跳转仓库**，要去仓库点对话框里的按钮。
 - 接口 `routeType=update_check` 只返回 `current / latest / needUpdate / repoUrl / zipUrl / source / cached`，删除 `update_run` 路由与下载安装、整目录备份、回滚、备份保留 3 份等一整套逻辑。
 - 删除「版本比对地址」「自动升级」两个设置项（原 `JDY_UpdateUrl` / `JDY_AutoUpdate`），界面上不再出现无处可调的开关。
+- 状态徽章收成两态：绿「已是最新版本」/ 红「有新版本 vX」，去掉「· 版本号与仓库同步」字样；已是最新时不再显示「点击版本号…」提示行。
+
+**外观 · 深色模式四档**
+- 「深色模式默认状态」改为「深色模式状态」，四档：`跟随访客（默认）` / `定时切换` / `自选白天` / `自选夜间`。
+- 定时切换：06:00–19:59 白天、20:00–次日 05:59 深色，时段固定不可改，按访客本机时间算。
+- 跟随访客读 `prefers-color-scheme`，并且页面开着时系统改配色会实时跟随；访客手动切过就不再自动插手。
+- 右下角月亮按钮：前三种档位把选择长期记在 `localStorage`（`data-night = night|light`），定时档只记本次会话（`sessionStorage`），关掉浏览器后重新按时段走。
+- 前端图标状态改为读 `<html data-night>` 再同步，不再按 `localStorage` 有没有值判断（原来那套会把服务端定的深色强行 `removeAttr` 掉）。
+
+**后台 · 设置页滚动与侧栏锁定**
+- 修「设置外观整页滚不动」：`.duy-modal` 默认 `display:none`、只有 `.is-open` 才 `flex`，避免 fixed 遮罩常驻吃掉滚轮；另加一段"整页滚动保险"放开写死高度与 `overflow`。
+- 左侧菜单固定：滚动权交给 `html`，`body` 保持 `overflow:visible`（body 上任何 `overflow` 都会让 `position:sticky` 失效）；侧栏 `sticky; top:12px`，压紧行高让 9 个页签 + 3 个备份按钮一屏放得下，不加内部滚动条。
+
+**资源 · 缓存钥匙自动化**
+- `_getAssets()` 给本地 css / js 自动追加 `?v=文件最后修改时间`，改完刷新即生效，不用再教人强刷；后台填了 CDN 地址时不追加。
 
 **版本**
 - `index.php` 版本号更新为 1.3.2，`core/function.php` 的 `_getVersion()` 兜底值同步。
