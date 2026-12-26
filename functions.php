@@ -555,17 +555,57 @@ function themeConfig($form)
   $JDY_LoveTimer_Status->setAttribute('class', 'joe_content joe_aside');
   $form->addInput($JDY_LoveTimer_Status->multiMode());
   /* --------------------------------------- */
-  $JDY_LoveTimer_Code = new Typecho_Widget_Helper_Form_Element_Textarea(
-    'JDY_LoveTimer_Code',
+  $_loveDefaults = _duyLoveTimerDefaults();
+  $JDY_LoveTimer_Left = new Typecho_Widget_Helper_Form_Element_Text(
+    'JDY_LoveTimer_Left',
     NULL,
-    _duyLoveTimerDefault(),
-    '失恋计时模块代码 - PC',
-    '介绍：这里就是上面那个卡片的源码，图片地址、文案、样式都能直接改 <br />
-         起始时间改这一行：data-start="2021-06-15 18:31:00"（年-月-日 时:分:秒）<br />
-         留空则使用主题内置的默认代码（内容与初始状态一致）'
+    $_loveDefaults['JDY_LoveTimer_Left'],
+    '失恋计时 · 左边图片地址',
+    '介绍：左边那张圆形头像的图片地址，直接粘网址（https:// 开头）或站内路径（/img/xx.jpg）'
   );
-  $JDY_LoveTimer_Code->setAttribute('class', 'joe_content joe_aside');
-  $form->addInput($JDY_LoveTimer_Code);
+  $JDY_LoveTimer_Left->setAttribute('class', 'joe_content joe_aside');
+  $form->addInput($JDY_LoveTimer_Left);
+  /* --------------------------------------- */
+  $JDY_LoveTimer_Mid = new Typecho_Widget_Helper_Form_Element_Text(
+    'JDY_LoveTimer_Mid',
+    NULL,
+    $_loveDefaults['JDY_LoveTimer_Mid'],
+    '失恋计时 · 中间图片地址',
+    '介绍：中间那张圆形图片的地址（一般放 gif 动图）'
+  );
+  $JDY_LoveTimer_Mid->setAttribute('class', 'joe_content joe_aside');
+  $form->addInput($JDY_LoveTimer_Mid);
+  /* --------------------------------------- */
+  $JDY_LoveTimer_Right = new Typecho_Widget_Helper_Form_Element_Text(
+    'JDY_LoveTimer_Right',
+    NULL,
+    $_loveDefaults['JDY_LoveTimer_Right'],
+    '失恋计时 · 右边图片地址',
+    '介绍：右边那张圆形头像的图片地址，留空则这一侧不显示'
+  );
+  $JDY_LoveTimer_Right->setAttribute('class', 'joe_content joe_aside');
+  $form->addInput($JDY_LoveTimer_Right);
+  /* --------------------------------------- */
+  $JDY_LoveTimer_Start = new Typecho_Widget_Helper_Form_Element_Text(
+    'JDY_LoveTimer_Start',
+    NULL,
+    $_loveDefaults['JDY_LoveTimer_Start'],
+    '失恋计时 · 起始时间',
+    '介绍：从哪一刻开始算，格式固定为 年-月-日 时:分:秒 <br />
+         例如：2021-06-15 18:31:00（留空则用这个默认值）'
+  );
+  $JDY_LoveTimer_Start->setAttribute('class', 'joe_content joe_aside');
+  $form->addInput($JDY_LoveTimer_Start);
+  /* --------------------------------------- */
+  $JDY_LoveTimer_Text = new Typecho_Widget_Helper_Form_Element_Text(
+    'JDY_LoveTimer_Text',
+    NULL,
+    $_loveDefaults['JDY_LoveTimer_Text'],
+    '失恋计时 · 文字前缀',
+    '介绍：计时文字开头那一句，默认「我失恋了：」，下面会接「X年X天X时X分X秒啦」'
+  );
+  $JDY_LoveTimer_Text->setAttribute('class', 'joe_content joe_aside');
+  $form->addInput($JDY_LoveTimer_Text);
   /* --------------------------------------- */
   $JAside_Hot_Num = new Typecho_Widget_Helper_Form_Element_Select(
     'JAside_Hot_Num',

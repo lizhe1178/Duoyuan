@@ -891,27 +891,53 @@ HTML;
   exit;
 }
 
-/* 侧边栏「失恋计时」卡片的内置默认代码。
-   后台「侧栏设置 → 失恋计时模块代码」留空时用这一段；
-   要换头像/中间图、改起始时间或文案，直接在后台那一栏里改，不用动主题文件。
-   起始时间写成 Date.UTC(年, 月-1, 日, 时, 分, 秒)，北京时间按字面填即可。 */
-function _duyLoveTimerDefault()
+/* 侧边栏「失恋计时」卡片的默认值。
+   后台「侧栏设置」里每一项留空时回落到这里的值，所以清空某一项不会让卡片消失。 */
+function _duyLoveTimerDefaults()
 {
-  return <<<'HTML'
-<div class="joe_aside__item hot" style="text-align: center; color:#888; font-size: 15px; padding:10px;">
-  <div style="width: 220px; margin: 0 auto;">
-    <img src="https://www.xs2012.cn/img/ncxx1178.jpg" alt="love" style="width: 60px; border-radius: 50%;">
-    <img src="https://www.xs2012.cn/img/ncxx1178.gif" alt="love" style="width: 60px; border-radius: 50%;">
-    <img src="https://www.xs2012.cn/img/ncxx1178.jpg" alt="love" style="width: 60px; border-radius: 50%;">
-  </div>
-  <p class="duy-love-timer" data-start="2021-06-15 18:31:00"></p>
-</div>
+  return array(
+    'JDY_LoveTimer_Left' => 'https://www.xs2012.cn/img/ncxx1178.jpg',
+    'JDY_LoveTimer_Mid' => 'https://www.xs2012.cn/img/ncxx1178.gif',
+    'JDY_LoveTimer_Right' => 'https://www.xs2012.cn/img/ncxx1178.jpg',
+    'JDY_LoveTimer_Start' => '2021-06-15 18:31:00',
+    'JDY_LoveTimer_Text' => '我失恋了：',
+  );
+}
+
+/* 取一项设置：没存过或留空都回落默认值 */
+function _duyLoveTimerValue($options, $key)
+{
+  $defaults = _duyLoveTimerDefaults();
+  $value = isset($options->$key) ? trim((string) $options->$key) : '';
+  return '' !== $value ? $value : (isset($defaults[$key]) ? $defaults[$key] : '');
+}
+
+/* 输出失恋计时卡片：三张图 + 每秒刷新一次的计时文字。
+   起始时间按 "年-月-日 时:分:秒" 写在 data-start 上，由前端脚本解析。 */
+function _duyLoveTimerRender($left, $mid, $right, $start, $text)
+{
+  $esc = function ($str) {
+    return htmlspecialchars((string) $str, ENT_QUOTES, 'UTF-8');
+  };
+  $images = '';
+  foreach (array($left, $mid, $right) as $src) {
+    if ('' === trim((string) $src)) {
+      continue;
+    }
+    $images .= '<img src="' . $esc($src) . '" alt="love" style="width: 60px; border-radius: 50%;">';
+  }
+
+  return '<div class="joe_aside__item hot" style="text-align: center; color:#888; font-size: 15px; padding:10px;">'
+    . '<div style="width: 220px; margin: 0 auto;">' . $images . '</div>'
+    . '<p class="duy-love-timer" data-start="' . $esc($start) . '" data-text="' . $esc($text) . '"></p>'
+    . '</div>'
+    . <<<'HTML'
 <script>
   (function () {
-    /* 同一个页面可能有多个实例，按元素找、不靠固定 id，避免重复 id 抢更新 */
+    /* 按元素找而不是固定 id，同页出现多次也不会互相抢更新 */
     var boxes = document.querySelectorAll('.duy-love-timer[data-start]');
     if (!boxes.length) return;
-    /* 把 "2021-06-15 18:31:00" 解析成时间戳（按访问者本地时区，和原版 Date.UTC 写法等价） */
+    /* 把 "2021-06-15 18:31:00" 解析成时间戳（按访问者本地时区） */
     function parseStart(str) {
       var m = String(str).match(/(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/);
       if (!m) return null;
@@ -937,7 +963,8 @@ function _duyLoveTimerDefault()
         var mi = Math.floor(rest / minutes);
         rest -= mi * minutes;
         var s = Math.floor(rest / seconds);
-        started[i].el.innerHTML = '我失恋了：<br>' + y + '年' + d + '天' + h + '时' + mi + '分' + s + '秒啦';
+        started[i].el.innerHTML = (started[i].el.getAttribute('data-text') || '') +
+          '<br>' + y + '年' + d + '天' + h + '时' + mi + '分' + s + '秒啦';
       }
     }
     tick();

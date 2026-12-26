@@ -23,14 +23,16 @@
   </section>
   <?php
   /* 侧边栏「失恋计时」卡片：贴在博主卡下面。
-     后台「侧栏设置 → 是否显示失恋计时模块」可关；「失恋计时模块代码」留空则用内置默认代码。 */
-  if ($this->options->JDY_LoveTimer_Status !== 'off') :
-    $loveTimerCode = trim((string) $this->options->JDY_LoveTimer_Code);
-    if ($loveTimerCode === '') {
-      $loveTimerCode = _duyLoveTimerDefault();
-    }
-    echo $loveTimerCode;
-  endif;
+     后台「侧栏设置」里开关控制显隐，三张图地址 / 起始时间 / 文字前缀都在那一页直接填。 */
+  if ($this->options->JDY_LoveTimer_Status !== 'off') {
+    echo _duyLoveTimerRender(
+      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Left'),
+      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Mid'),
+      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Right'),
+      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Start'),
+      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Text')
+    );
+  }
   ?>
   <?php if ($this->options->JAside_Timelife_Status === 'on') : ?>
     <section class="joe_aside__item timelife">
