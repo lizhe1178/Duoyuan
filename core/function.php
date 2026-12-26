@@ -405,28 +405,69 @@ function _getParentReply($parent)
   }
 }
 
-/* 获取侧边栏作者随机文章 */
+/* 获取侧边栏博主卡下方的随机文章
+   注意：旧写法用 MySQL 专有的 RAND()/floor() 拼 SQL 取随机，
+   SQLite 里没有 RAND 函数，一打开这个开关首页直接 500。
+   现在改成「查询构造器取 cid 列表 → PHP 里打乱 → 取前 N 条 → 回查」，
+   MySQL / SQLite / PostgreSQL 都能跑；任何一步出错都只让这块不显示，不影响整页。 */
 function _getAsideAuthorNav()
 {
-  if (Helper::options()->JAside_Author_Nav && Helper::options()->JAside_Author_Nav !== "off") {
-    $limit = Helper::options()->JAside_Author_Nav;
-    $db = Typecho_Db::get();
-    $prefix = $db->getPrefix();
-    $sql = "SELECT * FROM `{$prefix}contents` WHERE cid >= (SELECT floor( RAND() * ((SELECT MAX(cid) FROM `{$prefix}contents`)-(SELECT MIN(cid) FROM `{$prefix}contents`)) + (SELECT MIN(cid) FROM `{$prefix}contents`))) and type='post' and status='publish' and (password is NULL or password='') ORDER BY cid LIMIT $limit";
-    $result = $db->query($sql);
-    if ($result instanceof Traversable) {
-      foreach ($result as $item) {
-        $item = Typecho_Widget::widget('Widget_Abstract_Contents')->push($item);
-        $title = htmlspecialchars($item['title']);
-        $permalink = $item['permalink'];
-        echo "
+  $nav = Helper::options()->JAside_Author_Nav;
+  if (!$nav || 'off' === $nav) {
+    return;
+  }
+  $limit = (int) $nav;
+  if ($limit <= 0) {
+    return;
+  }
+
+  $db = Typecho_Db::get();
+
+  /* 第一步：拿出所有可展示文章（已发布、非加密）的 cid */
+  $cids = array();
+  try {
+    $rows = $db->fetchAll(
+      $db->select('cid')->from('table.contents')
+        ->where('type = ?', 'post')
+        ->where('status = ?', 'publish')
+        ->where('(table.contents.password IS NULL OR table.contents.password = ?)', '')
+    );
+    foreach ($rows as $row) {
+      $cids[] = (int) $row['cid'];
+    }
+  } catch (Exception $e) {
+    error_log('[Duoyuan] 随机文章取列表失败：' . $e->getMessage());
+    return;
+  }
+  if (!$cids) {
+    return;
+  }
+
+  /* 第二步：打乱后取前 N 条（随机放在 PHP 侧，不依赖数据库方言） */
+  shuffle($cids);
+  $cids = array_slice($cids, 0, $limit);
+
+  /* 第三步：按打乱后的顺序回查并输出 */
+  $contents = Typecho_Widget::widget('Widget_Abstract_Contents');
+  foreach ($cids as $cid) {
+    try {
+      $row = $db->fetchRow($db->select()->from('table.contents')->where('table.contents.cid = ?', $cid));
+      if (!$row) {
+        continue;
+      }
+      $item = $contents->push($row);
+    } catch (Exception $e) {
+      error_log('[Duoyuan] 随机文章渲染失败（cid ' . $cid . '）：' . $e->getMessage());
+      continue;
+    }
+    $title = htmlspecialchars($item['title'], ENT_QUOTES, 'UTF-8');
+    $permalink = htmlspecialchars($item['permalink'], ENT_QUOTES, 'UTF-8');
+    echo "
 						<li class='item'>
 							<a class='link' href='{$permalink}' title='{$title}'>{$title}</a>
 							<svg class='icon' viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg' width='16' height='16'><path d='M448.12 320.331a30.118 30.118 0 0 1-42.616-42.586L552.568 130.68a213.685 213.685 0 0 1 302.2 0l38.552 38.551a213.685 213.685 0 0 1 0 302.2L746.255 618.497a30.118 30.118 0 0 1-42.586-42.616l147.034-147.035a153.45 153.45 0 0 0 0-217.028l-38.55-38.55a153.45 153.45 0 0 0-216.998 0L448.12 320.33zM575.88 703.67a30.118 30.118 0 0 1 42.616 42.586L471.432 893.32a213.685 213.685 0 0 1-302.2 0l-38.552-38.551a213.685 213.685 0 0 1 0-302.2l147.065-147.065a30.118 30.118 0 0 1 42.586 42.616L173.297 595.125a153.45 153.45 0 0 0 0 217.027l38.55 38.551a153.45 153.45 0 0 0 216.998 0L575.88 703.64zm-234.256-63.88L639.79 341.624a30.118 30.118 0 0 1 42.587 42.587L384.21 682.376a30.118 30.118 0 0 1-42.587-42.587z'/></svg>
 						</li>
 					";
-      }
-    }
   }
 }
 
