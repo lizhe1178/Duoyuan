@@ -2,7 +2,7 @@
  * 多元主题 · 后台「最新公告」里的版本更新脚本（只读比对，不做安装）
  *
  * 位置：设置外观 → 最新公告
- *   ├── #duy-update        版本面板：当前版本（可点，跳仓库）+ 比对徽章 + 一行提示
+ *   ├── #duy-update        版本面板：当前版本（可点，跳仓库）+ 比对徽章（+ 有新版时才出现的一行提示）
  *   └── #duy-notice-body   公告正文：服务端按 CHANGELOG 渲染本版本改动，脚本不覆盖
  *
  * 行为：
@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setHint('仓库已经是 v' + res.latest + '，本地还停在 v' + current + '：点上面的版本号去仓库下载，按弹窗里的位置和备份说明覆盖。', true);
       } else {
         setBadge('已是最新版本', 'ok');
-        setHint('点击上面的版本号：打开仓库下载 zip，同时弹出手动覆盖说明');
+        setHint('');  /* 已是最新时不显示任何提示，只留徽章 */
       }
     }).catch(function () {
       setBadge('网络错误', 'err');

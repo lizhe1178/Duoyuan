@@ -54,7 +54,7 @@ function themeConfig($form)
               <a class="duy-update__ver" id="duy-update-ver" href="<?php echo htmlspecialchars(_duyUpdateRepoUrl(), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">v<?php echo _getVersion(); ?></a>
               <span class="duy-update__badge" id="duy-update-badge">未检查</span>
             </div>
-            <div class="duy-update__hint" id="duy-update-hint">点击上面的版本号：打开仓库下载 zip，同时弹出手动覆盖说明</div>
+            <div class="duy-update__hint" id="duy-update-hint" style="display:none"></div>
           </div>
         </div>
       </div>
