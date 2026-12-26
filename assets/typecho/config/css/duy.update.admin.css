@@ -117,14 +117,22 @@
 }
 
 /* ---------- 3. 手动覆盖说明对话框 ---------- */
+/* 默认必须是 display:none：只有 JS 加了 .is-open 才铺满全屏。
+   曾经用 .duy-modal{display:flex} + [hidden] 兜底，一旦浏览器/缓存让 [hidden]
+   规则失效，这层 fixed 遮罩就会一直盖在页面上，滚轮被它吃掉，看起来就是
+   「主题设置页看不全、滚不动」。改成 class 驱动后不会再出现这种事故。 */
 .duy-modal {
   position: fixed;
   inset: 0;
   z-index: 99999;
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
+}
+
+.duy-modal.is-open {
+  display: flex;
 }
 
 .duy-modal[hidden] {
@@ -339,4 +347,39 @@
 /* 有新版本时的橙色提示行 */
 .duy-notice__tip.is-new {
   color: #e6a23c;
+}
+
+/* ============================================================
+   7. 整页滚动保险（只管「设置外观」这一页）
+   ------------------------------------------------------------
+   Typecho 后台 + 各种美化插件/自定义代码里，常见有对 html/body 或
+   .typecho-page-main 写死 height:100% 或 overflow:hidden 的写法，
+   一旦命中，主题设置页就会卡在一屏、滚轮完全没用。
+   这里用 !important 把滚动权收回来；本文件只在这个页面加载，
+   不影响后台其它页面。
+   ============================================================ */
+html:has(.joe_config),
+body:has(.joe_config) {
+  height: auto !important;
+  max-height: none !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+.joe_config,
+.joe_config > form,
+.joe_config__notice,
+.typecho-page-main {
+  height: auto !important;
+  max-height: none !important;
+  overflow-y: visible !important;
+}
+
+/* 美化插件（如 GlassAdmin）给内容容器套的高度/裁剪也一并放掉 */
+body:has(.joe_config) .main,
+body:has(.joe_config) #main,
+body:has(.joe_config) .body.container {
+  height: auto !important;
+  max-height: none !important;
+  overflow-y: visible !important;
 }

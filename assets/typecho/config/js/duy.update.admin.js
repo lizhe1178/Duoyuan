@@ -53,10 +53,12 @@ document.addEventListener('DOMContentLoaded', function () {
     hint.style.display = '';
   }
 
-  /* 对话框开关：遮罩、关闭按钮、Esc 都能关 */
+  /* 对话框开关：遮罩、关闭按钮、Esc 都能关；显示靠 .is-open 类，
+     不用依赖 [hidden]（老缓存/老浏览器里 [hidden] 可能被 display:flex 盖掉） */
   function openModal() {
     if (!modal) return;
     modal.hidden = false;
+    modal.classList.add('is-open');
     document.documentElement.style.overflow = 'hidden';
     var first = modal.querySelector('.duy-modal__btn.is-primary');
     if (first) first.focus();
@@ -64,6 +66,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function closeModal() {
     if (!modal) return;
+    modal.classList.remove('is-open');
     modal.hidden = true;
     document.documentElement.style.overflow = '';
   }
