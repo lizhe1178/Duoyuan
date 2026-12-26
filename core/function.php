@@ -22,7 +22,7 @@ function _getVersion()
 {
   static $cache = null;
   if (null !== $cache) return $cache;
-  $cache = '1.3.3';
+  $cache = '1.3.4';
   $file = dirname(__DIR__) . '/index.php';
   if (is_file($file)) {
     $head = (string) @file_get_contents($file, false, null, 0, 1200);
@@ -797,27 +797,28 @@ function _duyRepoFetch($parsed)
 }
 
 /* --------------------------------------------------
-   电视台 · 直播源（best-fan/iptv-sources）
+   电视台 · 直播源（vbskycn/iptv）
 
    - 频道全部来自 GitHub 上每日自动检测更新的公开源，页面正文不用再填任何播放地址
-   - 抓回的 m3u 原文缓存到 usr/uploads/duy_iptv_cn.m3u8，默认 3 小时内只读本地文件，过期才回源
-   - 回源顺序：原始地址 → jsdelivr → fastly → gcore；全挂了就用旧缓存，实在没有返回空数组（模板自己提示）
-   - 同一直播频道往往有多条线路，按 response-time 排序留最快的 3 条给前端自动切换
+   - 抓回的 m3u 原文缓存到 usr/uploads/duy_iptv_vbsky.m3u8，默认 12 小时内只读本地文件，过期才回源
+   - 回源顺序：gcore → fastly → cdn → raw；全挂了就用旧缓存，实在没有返回空数组（模板自己提示）
+   - 同一直播频道有多条线路时按 response-time 排序留最快的 3 条；新源没有该字段就按源内顺序
    -------------------------------------------------- */
 
 /* 直播源候选地址（同一个文件的多条线路，谁连通就用谁；国内实测 gcore 最快） */
 function _duyIptvCandidates()
 {
-  $path = 'best-fan/iptv-sources@main/cn_all.m3u8';
+  $path = 'vbskycn/iptv@master/tv/iptv4.m3u';
   return array(
     'https://gcore.jsdelivr.net/gh/' . $path,
     'https://fastly.jsdelivr.net/gh/' . $path,
     'https://cdn.jsdelivr.net/gh/' . $path,
-    'https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_all.m3u8',
+    'https://raw.githubusercontent.com/vbskycn/iptv/master/tv/iptv4.m3u',
   );
 }
 
-/* 缓存文件：优先站点 usr/uploads，没权限就退回系统临时目录 */
+/* 缓存文件：优先站点 usr/uploads，没权限就退回系统临时目录
+   文件名带源标识，换源后不会读到上一套源的旧内容 */
 function _duyIptvCacheFile()
 {
   $dirs = array(
@@ -826,7 +827,7 @@ function _duyIptvCacheFile()
   );
   foreach ($dirs as $dir) {
     if (!is_dir($dir)) continue;
-    $file = rtrim($dir, '/\\') . '/duy_iptv_cn.m3u8';
+    $file = rtrim($dir, '/\\') . '/duy_iptv_vbsky.m3u8';
     if (is_file($file) || is_writable($dir)) return $file;
   }
   return '';
@@ -904,14 +905,47 @@ function _duyIptvRaw($ttl = 43200)
   return array('raw' => '', 'time' => 0, 'stale' => true);
 }
 
-/* 分组名统一收拢：源里的写法很杂（卫视频道/卫视台/湖南台/General…），前台只留四类 */
+/* 分组名统一收拢：源里的写法是「央视频道 / 卫视频道 / 地方频道 / 电影频道…」，
+   这里收成前台用的短名；返回空串表示这条是垃圾数据（如源里那条「更新时间」占位） */
 function _duyIptvGroupName($group)
 {
   $group = trim((string) $group);
-  if (preg_match('/央视|cctv/iu', $group)) return '央视';
-  if (preg_match('/卫视|satellite/iu', $group)) return '卫视';
-  if (preg_match('/港澳|香港|台湾|澳門|澳门/iu', $group)) return '港澳台';
+  if ($group === '') return '其他';
+  if (preg_match('/更新|update|公告|notice/iu', $group)) return '';
+
+  $map = array(
+    '央视' => '/央视|cctv/i',
+    '卫视' => '/卫视|satellite/i',
+    '港澳台' => '/港澳|香港|台湾|澳門|澳门/i',
+    '地方' => '/地方|城市|本地/i',
+    '电影' => '/电影|影视|影院/i',
+    '纪录' => '/纪录|记录|纪实/i',
+    '少儿' => '/儿童|少儿|卡通|动漫/i',
+    '春晚' => '/春晚/i',
+    '音乐' => '/音乐/i',
+    '体育' => '/体育|赛事/i',
+    '新闻' => '/新闻|资讯/i',
+    '解说' => '/解说/i',
+    '数字' => '/数字/i',
+    '教育' => '/教育|科教/i',
+    '国际' => '/国际|海外/i',
+  );
+  foreach ($map as $short => $rex) {
+    if (preg_match($rex, $group)) return $short;
+  }
+  /* 源里没见过的分组：短名（≤4 字）就直接用，长了归「其他」 */
+  if (mb_strlen($group, 'UTF-8') <= 4) return $group;
   return '其他';
+}
+
+/* 分组在前台的展示顺序（权重小的靠前；没列举到的排在「其他」前面） */
+function _duyIptvGroupOrder()
+{
+  return array(
+    '央视' => 1, '卫视' => 2, '港澳台' => 3, '地方' => 4, '电影' => 5, '纪录' => 6,
+    '少儿' => 7, '春晚' => 8, '音乐' => 9, '体育' => 10, '新闻' => 11,
+    '解说' => 12, '数字' => 13, '教育' => 14, '国际' => 15, '其他' => 99,
+  );
 }
 
 /* 频道名归一化：先去掉 (720p)（高清）【HD】这类后缀，再去掉空格/横杠/点等符号并统一大写，
@@ -925,7 +959,7 @@ function _duyIptvNameKey($name)
   return strtoupper((string) $key);
 }
 
-/* 解析 m3u：同名频道合并线路，按响应时间从快到慢留前 3 条 */
+/* 解析 m3u：同名频道合并线路；有 response-time 按它排序，没有就按源内顺序 （新的源默认已挑好线路） */
 function _duyIptvParse($raw)
 {
   $channels = array();
@@ -935,12 +969,14 @@ function _duyIptvParse($raw)
   $curGroup = '';
   $curLogo = '';
   $curTime = 0;
+  $seq = 0;
 
   foreach (preg_split('/\r\n|\r|\n/', (string) $raw) as $line) {
     $line = trim($line);
     if ($line === '') continue;
 
     if (stripos($line, '#EXTINF') === 0) {
+      $seq++;
       /* 显示名取最后一个逗号后面的部分，再回退 tvg-name */
       $curName = '';
       $comma = strrpos($line, ',');
@@ -949,15 +985,20 @@ function _duyIptvParse($raw)
 
       $curGroup = preg_match('/group-title="([^"]*)"/i', $line, $m) ? $m[1] : '';
       $curLogo = preg_match('/tvg-logo="([^"]*)"/i', $line, $m) ? $m[1] : '';
-      $curTime = preg_match('/response-time="(\d+)/i', $line, $m) ? (int) $m[1] : 999999;
+      /* 源里带 response-time 就按它排；没有就用出现顺序兜底 */
+      $curTime = preg_match('/response-time="(\d+)/i', $line, $m) ? (int) $m[1] : (100000 + $seq);
       continue;
     }
 
     if ($line[0] === '#') continue;
     if ($curName === '') continue;
+    /* 源里那条形如「2026-12-26 12:09:12」的更新时间占位、以及「支持作者」这类非频道条目，丢掉 */
+    if (preg_match('/^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}/u', $curName)) { $curName = ''; continue; }
+    if (preg_match('/^(支持作者|更新时间|公告|捐赠|打赏|广告|推广|赞助|反馈)/u', $curName)) { $curName = ''; continue; }
 
     $key = _duyIptvNameKey($curName);
     $curGroupName = _duyIptvGroupName($curGroup);
+    if ($key === '' || $curGroupName === '') { $curName = ''; continue; }
     if (!isset($channels[$key])) {
       $channels[$key] = array(
         'name' => $curName,
@@ -1023,12 +1064,12 @@ function _duyIptvParse($raw)
     $result[] = $ch;
   }
 
-  /* 排序：央视按 CCTV 编号，其余按名称自然序；分组顺序由模板展示时固定 */
-  usort($result, function ($a, $b) {
+  /* 排序：先按分组顺序（央视→卫视→…→其他），组内按名称自然序 */
+  $groupOrder = _duyIptvGroupOrder();
+  usort($result, function ($a, $b) use ($groupOrder) {
     if ($a['group'] !== $b['group']) {
-      $order = array('央视' => 0, '卫视' => 1, '港澳台' => 2, '其他' => 3);
-      $oa = isset($order[$a['group']]) ? $order[$a['group']] : 9;
-      $ob = isset($order[$b['group']]) ? $order[$b['group']] : 9;
+      $oa = isset($groupOrder[$a['group']]) ? $groupOrder[$a['group']] : 90;
+      $ob = isset($groupOrder[$b['group']]) ? $groupOrder[$b['group']] : 90;
       if ($oa !== $ob) return $oa < $ob ? -1 : 1;
     }
     return strnatcasecmp($a['name'], $b['name']);
@@ -1052,6 +1093,14 @@ function _duyIptvChannels()
     if (!isset($groups[$g])) $groups[$g] = 0;
     $groups[$g]++;
   }
+  /* 分组按展示顺序排好，模板直接遍历，不用再写死数组 */
+  $groupOrder = _duyIptvGroupOrder();
+  uksort($groups, function ($a, $b) use ($groupOrder) {
+    $oa = isset($groupOrder[$a]) ? $groupOrder[$a] : 90;
+    $ob = isset($groupOrder[$b]) ? $groupOrder[$b] : 90;
+    if ($oa !== $ob) return $oa < $ob ? -1 : 1;
+    return strcmp($a, $b);
+  });
 
   return $cache = array(
     'channels' => $channels,

@@ -7,7 +7,7 @@
  *
  **/
 
-/* ---------- 直播源：固定来自 best-fan/iptv-sources ----------
+/* ---------- 直播源：固定来自 vbskycn/iptv ----------
  * 频道不再从正文里填：源每天自动检测更新，服务端抓取后缓存 12 小时，
  * 过期先给旧内容、响应结束后再后台刷新，访客不用等。
  * 页面正文只用来写可选的节目单（@20:00 新闻联播）和说明文字。
@@ -760,16 +760,16 @@ foreach ($tvChannels as $tvC) {
               <?php if (!empty($tvChannels)) : ?>
                 <div class="duy-tv__filters" id="duyTvFilters">
                   <button type="button" class="duy-tv__chip is-on" data-group="all">全部 <?php echo count($tvChannels); ?></button>
-                  <?php foreach (array('央视', '卫视', '港澳台', '其他') as $tvGname) : ?>
-                    <?php if (empty($tvGroups[$tvGname])) continue; ?>
-                    <button type="button" class="duy-tv__chip" data-group="<?php echo htmlspecialchars($tvGname, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($tvGname, ENT_QUOTES, 'UTF-8'); ?> <?php echo $tvGroups[$tvGname]; ?></button>
+                  <?php foreach ($tvGroups as $tvGname => $tvGcount) : ?>
+                    <?php if (empty($tvGcount)) continue; ?>
+                    <button type="button" class="duy-tv__chip" data-group="<?php echo htmlspecialchars($tvGname, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($tvGname, ENT_QUOTES, 'UTF-8'); ?> <?php echo $tvGcount; ?></button>
                   <?php endforeach; ?>
                 </div>
               <?php endif; ?>
               <div class="duy-tv__ch-list" id="duyTvChannels">
                 <?php if (empty($tvChannels)) : ?>
                   <div class="duy-tv__empty">
-                    直播源没取回来。它来自 GitHub 上的公开源（best-fan/iptv-sources，每天自动检测更新），
+                    直播源没取回来。它来自 GitHub 上的公开源（vbskycn/iptv，每天自动检测更新），
                     服务器这边网络通的时候刷新页面就会自动补上，不用手填任何地址。
                   </div>
                 <?php else : ?>
