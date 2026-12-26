@@ -176,6 +176,7 @@ foreach ($tvTabs as $tvGkey => $tvG) {
 
     /* 画面顶部的「正在播放 / 时间」条 */
     .yspv__left {
+      flex: 1 1 auto;
       min-width: 0;
     }
 
@@ -302,23 +303,38 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       min-height: 16px;
     }
 
-    /* 右：频道栏 */
-    /* 频道区（页签 + 频道条）：整块在播放器正上方，横向滚动，不占竖向空间 */
-    .yspv__rail {
-      background: var(--yspv-rail);
-      border-radius: 4px;
-      overflow: hidden;
-      display: block;
-      width: 100%;
+    /* 下半区：播放器在左、频道列表拆到右侧 */
+    .yspv__body {
+      display: flex;
+      align-items: stretch;
+      gap: 16px;
+      min-width: 0;
     }
 
+    /* 右侧频道列表：靠父行（左列 16:9 画面）撑出确定高度，
+       列表自身 flex:1 1 0 + min-height:0 才能内部滚动 */
+    .yspv__rail {
+      flex: 0 0 300px;
+      width: 300px;
+      min-height: 0;
+      max-height: 720px;
+      background: var(--yspv-rail);
+      border: 1px solid var(--yspv-line);
+      border-radius: 4px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 页签行：整幅放在最上面，不随频道列表移动 */
     .yspv__tabs {
       display: flex;
       align-items: stretch;
       flex: 0 0 auto;
       overflow-x: auto;
       background: #101013;
-      border-bottom: 1px solid var(--yspv-line);
+      border: 1px solid var(--yspv-line);
+      border-radius: 4px;
       scrollbar-width: none;
     }
 
@@ -359,22 +375,19 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       background: var(--yspv-hot);
     }
 
-    /* 频道条：一行横排 chips，横向滑动；竖向不再滚动，所以不会有"滚不动 / 盖住页签"的问题 */
+    /* 频道列表：右侧竖排、内部自己滚 */
     .yspv__list {
-      display: flex;
-      flex-wrap: nowrap;
-      align-items: stretch;
-      gap: 8px;
-      overflow-x: auto;
-      overflow-y: hidden;
-      padding: 10px;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      overscroll-behavior: contain;
       scrollbar-width: thin;
       scroll-behavior: smooth;
-      overscroll-behavior-x: contain;
     }
 
     .yspv__list::-webkit-scrollbar {
-      height: 6px;
+      width: 6px;
     }
 
     .yspv__list::-webkit-scrollbar-thumb {
@@ -387,30 +400,41 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       display: flex;
       align-items: center;
       gap: 8px;
-      flex: 0 0 auto;
-      width: auto;
+      width: 100%;
       text-align: left;
-      border: 1px solid var(--yspv-line);
-      border-radius: 3px;
-      background: var(--yspv-rail-2);
+      border: 0;
+      border-bottom: 1px solid var(--yspv-line);
+      background: transparent;
       color: var(--yspv-text);
       font-size: 13px;
-      line-height: 1;
-      padding: 10px 12px;
+      line-height: 1.2;
+      padding: 13px 14px;
       cursor: pointer;
-      transition: background .15s, color .15s, border-color .15s;
+      transition: background .15s, color .15s;
     }
 
     .yspv__ch:hover {
-      background: #26262b;
-      border-color: #35353b;
+      background: var(--yspv-rail-2);
       color: #fff;
     }
 
     .yspv__ch.is-active {
       background: #2b2b31;
-      border-color: var(--yspv-hot);
       color: #fff;
+    }
+
+    .yspv__ch.is-active::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--yspv-hot);
+    }
+
+    .yspv__ch {
+      position: relative;
     }
 
     /* 关键：.yspv__ch 自身有 display:flex，会盖掉 [hidden] 的 UA display:none，
@@ -420,8 +444,8 @@ foreach ($tvTabs as $tvGkey => $tvG) {
     }
 
     .yspv__ch-name {
-      flex: 0 1 auto;
-      max-width: 132px;
+      flex: 1 1 auto;
+      min-width: 0;
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
@@ -498,13 +522,19 @@ foreach ($tvTabs as $tvGkey => $tvG) {
         padding: 12px 10px 18px;
       }
 
-      .yspv__ch {
-        font-size: 12px;
-        padding: 9px 10px;
+      .yspv__body {
+        flex-direction: column;
       }
 
-      .yspv__ch-name {
-        max-width: 104px;
+      .yspv__rail {
+        flex: 0 0 auto;
+        width: 100%;
+        height: 44vh;
+        max-height: 44vh;
+      }
+
+      .yspv__ch {
+        padding: 11px 12px;
       }
     }
   </style>
@@ -518,66 +548,69 @@ foreach ($tvTabs as $tvGkey => $tvG) {
         <div class="yspv" data-cid="<?php echo $this->cid ?>" data-station="<?php echo htmlspecialchars($tvStation, ENT_QUOTES, 'UTF-8'); ?>">
 
           <div class="yspv__grid">
-            <!-- 频道区：页签 + 频道条，整块在播放器正上方 -->
-            <div class="yspv__rail">
-              <div class="yspv__tabs" id="duyTvFilters">
-                <?php foreach ($tvTabs as $tvGkey => $tvG) : ?>
-                  <button type="button"
-                    class="yspv__tab<?php echo $tvGkey === $tvFirstTab ? ' is-on' : ''; ?>"
-                    data-group="<?php echo htmlspecialchars($tvGkey, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($tvG['label'], ENT_QUOTES, 'UTF-8'); ?></button>
-                <?php endforeach; ?>
-              </div>
-
-              <div class="yspv__list" id="duyTvChannels">
-                <?php if (empty($tvChannels)) : ?>
-                  <div class="yspv__empty">
-                    频道来自公开订阅（央视各台随主题内置，GitHub 上的 vbskycn/iptv 只做备用），
-                    服务器这边网络通的时候刷新页面就会自动补上。
-                  </div>
-                <?php else : ?>
-                  <?php foreach ($tvChannels as $tvI => $tvCh) : ?>
-                    <?php
-                    $tvAlt = array_slice($tvCh['urls'], 1);
-                    $tvShow = (string) $tvCh['group'] === (string) $tvFirstTab;
-                    ?>
-                    <button type="button"
-                      class="yspv__ch"
-                      data-index="<?php echo $tvI; ?>"
-                      data-group="<?php echo htmlspecialchars($tvCh['group'], ENT_QUOTES, 'UTF-8'); ?>"
-                      data-name="<?php echo htmlspecialchars($tvCh['name'], ENT_QUOTES, 'UTF-8'); ?>"
-                      data-url="<?php echo htmlspecialchars($tvCh['urls'][0], ENT_QUOTES, 'UTF-8'); ?>"
-                      data-alts="<?php echo htmlspecialchars(implode('|', $tvAlt), ENT_QUOTES, 'UTF-8'); ?>"
-                      <?php echo $tvShow ? '' : ' hidden'; ?>>
-                      <span class="yspv__ch-name"><?php echo htmlspecialchars($tvCh['name'], ENT_QUOTES, 'UTF-8'); ?></span>
-                      <span class="yspv__ch-line"><?php echo count($tvCh['urls']); ?> 线</span>
-                    </button>
-                  <?php endforeach; ?>
-                <?php endif; ?>
-              </div>
+            <!-- 页签行：整幅固定在最上面，不跟频道列表挪位置 -->
+            <div class="yspv__tabs" id="duyTvFilters">
+              <?php foreach ($tvTabs as $tvGkey => $tvG) : ?>
+                <button type="button"
+                  class="yspv__tab<?php echo $tvGkey === $tvFirstTab ? ' is-on' : ''; ?>"
+                  data-group="<?php echo htmlspecialchars($tvGkey, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($tvG['label'], ENT_QUOTES, 'UTF-8'); ?></button>
+              <?php endforeach; ?>
             </div>
 
-            <!-- 播放器（频道条下方） -->
-            <div class="yspv__left">
-              <div class="yspv__hd">
-                <span class="yspv__hd-live"><i></i>正在播放</span>
-                <span class="yspv__hd-name" id="duyTvNow">待机中</span>
-                <span class="yspv__hd-line" id="duyTvLine"></span>
-                <span class="yspv__hd-clock">时间：<b id="duyTvClock"><?php echo date('H:i:s'); ?></b></span>
-              </div>
-              <div class="yspv__stage">
-                <div class="yspv__frame" id="duyTvFrame">
-                  <div class="yspv__standby">
-                    <b>NO SIGNAL</b>
-                    <span>
-                      <?php if (empty($tvChannels)) : ?>
-                        直播源这次没取到，稍后刷新本页会自动重试。
-                      <?php else : ?>
-                        从上方频道条里选一个台开始收看
-                      <?php endif; ?>
-                    </span>
-                  </div>
+            <div class="yspv__body">
+              <!-- 播放器（左） -->
+              <div class="yspv__left">
+                <div class="yspv__hd">
+                  <span class="yspv__hd-live"><i></i>正在播放</span>
+                  <span class="yspv__hd-name" id="duyTvNow">待机中</span>
+                  <span class="yspv__hd-line" id="duyTvLine"></span>
+                  <span class="yspv__hd-clock">时间：<b id="duyTvClock"><?php echo date('H:i:s'); ?></b></span>
                 </div>
-                <button type="button" class="yspv__sound" id="yspvSound" hidden>🔇 点击开声</button>
+                <div class="yspv__stage">
+                  <div class="yspv__frame" id="duyTvFrame">
+                    <div class="yspv__standby">
+                      <b>NO SIGNAL</b>
+                      <span>
+                        <?php if (empty($tvChannels)) : ?>
+                          直播源这次没取到，稍后刷新本页会自动重试。
+                        <?php else : ?>
+                          从右侧频道列表里选一个台开始收看
+                        <?php endif; ?>
+                      </span>
+                    </div>
+                  </div>
+                  <button type="button" class="yspv__sound" id="yspvSound" hidden>🔇 点击开声</button>
+                </div>
+              </div>
+
+              <!-- 频道列表（右） -->
+              <div class="yspv__rail">
+                <div class="yspv__list" id="duyTvChannels">
+                  <?php if (empty($tvChannels)) : ?>
+                    <div class="yspv__empty">
+                      频道来自公开订阅（央视各台随主题内置，GitHub 上的 vbskycn/iptv 只做备用），
+                      服务器这边网络通的时候刷新页面就会自动补上。
+                    </div>
+                  <?php else : ?>
+                    <?php foreach ($tvChannels as $tvI => $tvCh) : ?>
+                      <?php
+                      $tvAlt = array_slice($tvCh['urls'], 1);
+                      $tvShow = (string) $tvCh['group'] === (string) $tvFirstTab;
+                      ?>
+                      <button type="button"
+                        class="yspv__ch"
+                        data-index="<?php echo $tvI; ?>"
+                        data-group="<?php echo htmlspecialchars($tvCh['group'], ENT_QUOTES, 'UTF-8'); ?>"
+                        data-name="<?php echo htmlspecialchars($tvCh['name'], ENT_QUOTES, 'UTF-8'); ?>"
+                        data-url="<?php echo htmlspecialchars($tvCh['urls'][0], ENT_QUOTES, 'UTF-8'); ?>"
+                        data-alts="<?php echo htmlspecialchars(implode('|', $tvAlt), ENT_QUOTES, 'UTF-8'); ?>"
+                        <?php echo $tvShow ? '' : ' hidden'; ?>>
+                        <span class="yspv__ch-name"><?php echo htmlspecialchars($tvCh['name'], ENT_QUOTES, 'UTF-8'); ?></span>
+                        <span class="yspv__ch-line"><?php echo count($tvCh['urls']); ?> 线</span>
+                      </button>
+                    <?php endforeach; ?>
+                  <?php endif; ?>
+                </div>
               </div>
             </div>
           </div>
@@ -934,7 +967,7 @@ foreach ($tvTabs as $tvGkey => $tvG) {
           if (hit) items[i].removeAttribute('hidden');
           else items[i].setAttribute('hidden', '');
         }
-        list.scrollLeft = 0;
+        list.scrollTop = 0;
       }
 
       if (filters) {

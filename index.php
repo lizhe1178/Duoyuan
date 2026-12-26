@@ -17,7 +17,7 @@
  *
  * @package 多元主题
  * @author 多元
- * @version 1.3.11
+ * @version 1.3.12
  * @link https://www.xs2012.cn
  */
 
