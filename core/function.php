@@ -22,7 +22,7 @@ function _getVersion()
 {
   static $cache = null;
   if (null !== $cache) return $cache;
-  $cache = '1.3.2';
+  $cache = '1.3.3';
   $file = dirname(__DIR__) . '/index.php';
   if (is_file($file)) {
     $head = (string) @file_get_contents($file, false, null, 0, 1200);
@@ -794,6 +794,271 @@ function _duyRepoFetch($parsed)
   );
   @file_put_contents($cacheFile, json_encode($result));
   return $result;
+}
+
+/* --------------------------------------------------
+   电视台 · 直播源（best-fan/iptv-sources）
+
+   - 频道全部来自 GitHub 上每日自动检测更新的公开源，页面正文不用再填任何播放地址
+   - 抓回的 m3u 原文缓存到 usr/uploads/duy_iptv_cn.m3u8，默认 3 小时内只读本地文件，过期才回源
+   - 回源顺序：原始地址 → jsdelivr → fastly → gcore；全挂了就用旧缓存，实在没有返回空数组（模板自己提示）
+   - 同一直播频道往往有多条线路，按 response-time 排序留最快的 3 条给前端自动切换
+   -------------------------------------------------- */
+
+/* 直播源候选地址（同一个文件的多条线路，谁连通就用谁；国内实测 gcore 最快） */
+function _duyIptvCandidates()
+{
+  $path = 'best-fan/iptv-sources@main/cn_all.m3u8';
+  return array(
+    'https://gcore.jsdelivr.net/gh/' . $path,
+    'https://fastly.jsdelivr.net/gh/' . $path,
+    'https://cdn.jsdelivr.net/gh/' . $path,
+    'https://raw.githubusercontent.com/best-fan/iptv-sources/main/cn_all.m3u8',
+  );
+}
+
+/* 缓存文件：优先站点 usr/uploads，没权限就退回系统临时目录 */
+function _duyIptvCacheFile()
+{
+  $dirs = array(
+    __TYPECHO_ROOT_DIR__ . '/usr/uploads',
+    sys_get_temp_dir(),
+  );
+  foreach ($dirs as $dir) {
+    if (!is_dir($dir)) continue;
+    $file = rtrim($dir, '/\\') . '/duy_iptv_cn.m3u8';
+    if (is_file($file) || is_writable($dir)) return $file;
+  }
+  return '';
+}
+
+/* 回源下载：按候选地址依次试，返回 m3u 原文；全失败返回空串 */
+function _duyIptvDownload()
+{
+  foreach (_duyIptvCandidates() as $url) {
+    $body = '';
+    if (function_exists('curl_init')) {
+      $ch = curl_init($url);
+      curl_setopt_array($ch, array(
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 8,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_SSL_VERIFYPEER => false,
+        CURLOPT_SSL_VERIFYHOST => false,
+        CURLOPT_USERAGENT => 'Duoyuan-Theme',
+      ));
+      $body = (string) curl_exec($ch);
+      $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+      curl_close($ch);
+      if ($code !== 200) $body = '';
+    } elseif (ini_get('allow_url_fopen')) {
+      $ctx = stream_context_create(array(
+        'http' => array('timeout' => 8, 'header' => "User-Agent: Duoyuan-Theme\r\n"),
+        'ssl' => array('verify_peer' => false, 'verify_peer_name' => false),
+      ));
+      $tmp = @file_get_contents($url, false, $ctx);
+      if ($tmp !== false) $body = (string) $tmp;
+    }
+    if (strpos($body, '#EXTM3U') !== false) return $body;
+  }
+  return '';
+}
+
+/* 页面响应结束后再去回源，别让访客替我们等 */
+function _duyIptvBackgroundRefresh()
+{
+  if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request();
+  $body = _duyIptvDownload();
+  if ($body === '') return;
+  $cache = _duyIptvCacheFile();
+  if ($cache !== '') @file_put_contents($cache, $body);
+}
+
+/* 取一份 m3u 原文：返回 array('raw', 'time', 'stale')；拿不到就 raw 为空串 */
+function _duyIptvRaw($ttl = 43200)
+{
+  $cache = _duyIptvCacheFile();
+  $hasCache = ($cache !== '' && is_file($cache));
+  $cached = $hasCache ? (string) @file_get_contents($cache) : '';
+  $time = $hasCache ? (int) filemtime($cache) : 0;
+
+  if ($cached !== '' && (time() - $time) < $ttl) {
+    return array('raw' => $cached, 'time' => $time, 'stale' => false);
+  }
+
+  /* 旧缓存还没过期太久：先把旧内容发出去，响应结束后再后台刷新 */
+  if ($cached !== '' && function_exists('fastcgi_finish_request')) {
+    register_shutdown_function('_duyIptvBackgroundRefresh');
+    return array('raw' => $cached, 'time' => $time, 'stale' => true);
+  }
+
+  $body = _duyIptvDownload();
+  if ($body !== '') {
+    if ($cache !== '') @file_put_contents($cache, $body);
+    return array('raw' => $body, 'time' => time(), 'stale' => false);
+  }
+
+  /* 回源失败：有旧缓存就先用着，标记 stale 让模板提示 */
+  if ($cached !== '') return array('raw' => $cached, 'time' => $time, 'stale' => true);
+  return array('raw' => '', 'time' => 0, 'stale' => true);
+}
+
+/* 分组名统一收拢：源里的写法很杂（卫视频道/卫视台/湖南台/General…），前台只留四类 */
+function _duyIptvGroupName($group)
+{
+  $group = trim((string) $group);
+  if (preg_match('/央视|cctv/iu', $group)) return '央视';
+  if (preg_match('/卫视|satellite/iu', $group)) return '卫视';
+  if (preg_match('/港澳|香港|台湾|澳門|澳门/iu', $group)) return '港澳台';
+  return '其他';
+}
+
+/* 频道名归一化：先去掉 (720p)（高清）【HD】这类后缀，再去掉空格/横杠/点等符号并统一大写，
+   用于把 CCTV1、CCTV-1、CCTV-1 (720p) 合成同一个频道 */
+function _duyIptvNameKey($name)
+{
+  $key = (string) $name;
+  $key = preg_replace('/[\(（\[【][^\)）\]】]*[\)）\]】]/u', '', $key);
+  $key = preg_replace('/(高清|超清|标清|蓝光|FHD|HD|SD)/iu', '', $key);
+  $key = preg_replace('/[\s\-_·、,，.。]+/u', '', $key);
+  return strtoupper((string) $key);
+}
+
+/* 解析 m3u：同名频道合并线路，按响应时间从快到慢留前 3 条 */
+function _duyIptvParse($raw)
+{
+  $channels = array();
+  if (strpos((string) $raw, '#EXTINF') === false) return $channels;
+
+  $curName = '';
+  $curGroup = '';
+  $curLogo = '';
+  $curTime = 0;
+
+  foreach (preg_split('/\r\n|\r|\n/', (string) $raw) as $line) {
+    $line = trim($line);
+    if ($line === '') continue;
+
+    if (stripos($line, '#EXTINF') === 0) {
+      /* 显示名取最后一个逗号后面的部分，再回退 tvg-name */
+      $curName = '';
+      $comma = strrpos($line, ',');
+      if ($comma !== false) $curName = trim(substr($line, $comma + 1));
+      if ($curName === '' && preg_match('/tvg-name="([^"]*)"/i', $line, $m)) $curName = trim($m[1]);
+
+      $curGroup = preg_match('/group-title="([^"]*)"/i', $line, $m) ? $m[1] : '';
+      $curLogo = preg_match('/tvg-logo="([^"]*)"/i', $line, $m) ? $m[1] : '';
+      $curTime = preg_match('/response-time="(\d+)/i', $line, $m) ? (int) $m[1] : 999999;
+      continue;
+    }
+
+    if ($line[0] === '#') continue;
+    if ($curName === '') continue;
+
+    $key = _duyIptvNameKey($curName);
+    $curGroupName = _duyIptvGroupName($curGroup);
+    if (!isset($channels[$key])) {
+      $channels[$key] = array(
+        'name' => $curName,
+        'group' => $curGroupName,
+        'logo' => $curLogo,
+        'lines' => array(),
+        'names' => array(),
+        'groupVotes' => array(),
+      );
+    }
+    if ($channels[$key]['logo'] === '' && $curLogo !== '') $channels[$key]['logo'] = $curLogo;
+    /* 同名不同写法（CCTV1 / CCTV-1 / CCTV 1）合并时，用出现最多的那个写法当显示名 */
+    if (!isset($channels[$key]['names'][$curName])) $channels[$key]['names'][$curName] = 0;
+    $channels[$key]['names'][$curName]++;
+    /* 分组也跟着投票，避免某一写法被标成「其他」把央视台甩到列表最后 */
+    if (!isset($channels[$key]['groupVotes'][$curGroupName])) $channels[$key]['groupVotes'][$curGroupName] = 0;
+    $channels[$key]['groupVotes'][$curGroupName]++;
+
+    $channels[$key]['lines'][] = array('url' => $line, 'time' => $curTime);
+    $curName = ''; /* 一行 EXTINF 只配一个地址 */
+  }
+
+  $result = array();
+  foreach ($channels as $ch) {
+    if (empty($ch['lines'])) continue;
+    usort($ch['lines'], function ($a, $b) {
+      if ($a['time'] === $b['time']) return 0;
+      return $a['time'] < $b['time'] ? -1 : 1;
+    });
+    $ch['lines'] = array_slice($ch['lines'], 0, 3);
+    $ch['urls'] = array();
+    foreach ($ch['lines'] as $one) $ch['urls'][] = $one['url'];
+    unset($ch['lines']);
+
+    /* 显示名取出现最多的写法，同样多就留短一点的（CCTV1 优于 CCTV-1） */
+    if (!empty($ch['names'])) {
+      $bestName = '';
+      $bestCount = -1;
+      foreach ($ch['names'] as $nm => $cnt) {
+        if ($cnt > $bestCount || ($cnt === $bestCount && mb_strlen($nm, 'UTF-8') < mb_strlen($bestName, 'UTF-8'))) {
+          $bestName = $nm;
+          $bestCount = $cnt;
+        }
+      }
+      if ($bestName !== '') $ch['name'] = $bestName;
+    }
+
+    /* 分组同样取票数最多的那个 */
+    if (!empty($ch['groupVotes'])) {
+      $bestGroup = '';
+      $bestGroupCount = -1;
+      foreach ($ch['groupVotes'] as $gn => $gc) {
+        if ($gc > $bestGroupCount) {
+          $bestGroup = $gn;
+          $bestGroupCount = $gc;
+        }
+      }
+      if ($bestGroup !== '') $ch['group'] = $bestGroup;
+    }
+    unset($ch['groupVotes']);
+    unset($ch['names']);
+
+    $result[] = $ch;
+  }
+
+  /* 排序：央视按 CCTV 编号，其余按名称自然序；分组顺序由模板展示时固定 */
+  usort($result, function ($a, $b) {
+    if ($a['group'] !== $b['group']) {
+      $order = array('央视' => 0, '卫视' => 1, '港澳台' => 2, '其他' => 3);
+      $oa = isset($order[$a['group']]) ? $order[$a['group']] : 9;
+      $ob = isset($order[$b['group']]) ? $order[$b['group']] : 9;
+      if ($oa !== $ob) return $oa < $ob ? -1 : 1;
+    }
+    return strnatcasecmp($a['name'], $b['name']);
+  });
+
+  return $result;
+}
+
+/* 对外入口：频道列表 + 源更新时间 + 是否用的旧缓存 */
+function _duyIptvChannels()
+{
+  static $cache = NULL;
+  if ($cache !== NULL) return $cache;
+
+  $raw = _duyIptvRaw();
+  $channels = _duyIptvParse($raw['raw']);
+
+  $groups = array();
+  foreach ($channels as $ch) {
+    $g = $ch['group'];
+    if (!isset($groups[$g])) $groups[$g] = 0;
+    $groups[$g]++;
+  }
+
+  return $cache = array(
+    'channels' => $channels,
+    'groups' => $groups,
+    'updated' => $raw['time'],
+    'stale' => $raw['stale'],
+  );
 }
 
 /* --------------------------------------------------

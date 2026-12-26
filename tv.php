@@ -7,11 +7,17 @@
  *
  **/
 
-/* ---------- 解析页面正文里的频道 / 节目单 ----------
- * 频道：名称 | 播放地址 | 类型(iframe/video/hls，可省，默认 iframe) | 副标题(可省)
- * 节目单：@20:00 新闻联播  或  @20:00|新闻联播
- * 空行、以 // 或 # 开头的行忽略
+/* ---------- 直播源：固定来自 best-fan/iptv-sources ----------
+ * 频道不再从正文里填：源每天自动检测更新，服务端抓取后缓存 12 小时，
+ * 过期先给旧内容、响应结束后再后台刷新，访客不用等。
+ * 页面正文只用来写可选的节目单（@20:00 新闻联播）和说明文字。
  */
+$tvIptv       = _duyIptvChannels();
+$tvChannels   = $tvIptv['channels'];
+$tvGroups     = $tvIptv['groups'];
+$tvSourceTime = (int) $tvIptv['updated'];
+$tvStale      = !empty($tvIptv['stale']);
+
 $tvText = trim((string) $this->text);
 /* 去掉 Typecho 的 Markdown 标记 */
 $tvText = preg_replace('/^\s*<!--\s*markdown\s*-->\s*/i', '', $tvText);
@@ -19,8 +25,8 @@ if ('' === $tvText) {
   $tvText = html_entity_decode(strip_tags((string) $this->content), ENT_QUOTES, 'UTF-8');
 }
 
-$tvChannels = array();
-$tvGuide    = array();
+/* 正文里只认节目单，其它行当说明文字 */
+$tvGuide = array();
 
 foreach (preg_split('/\r\n|\r|\n/', $tvText) as $tvLine) {
   $tvLine = trim($tvLine);
@@ -42,26 +48,6 @@ foreach (preg_split('/\r\n|\r|\n/', $tvText) as $tvLine) {
     }
     continue;
   }
-
-  /* 频道 */
-  $tvParts = array_map('trim', preg_split('/[\|\x{FF5C}]/u', $tvLine));
-  $tvName  = isset($tvParts[0]) ? $tvParts[0] : '';
-  $tvUrl   = isset($tvParts[1]) ? $tvParts[1] : '';
-  if ('' === $tvName) {
-    continue;
-  }
-
-  $tvType = isset($tvParts[2]) ? strtolower($tvParts[2]) : '';
-  if (!in_array($tvType, array('iframe', 'video', 'hls'), true)) {
-    $tvType = preg_match('/\.(mp4|webm|ogv|ogg|mov)(\?|$)/i', $tvUrl) ? 'video' : (preg_match('/\.m3u8(\?|$)/i', $tvUrl) ? 'hls' : 'iframe');
-  }
-
-  $tvChannels[] = array(
-    'name' => $tvName,
-    'url'  => $tvUrl,
-    'type' => $tvType,
-    'sub'  => isset($tvParts[3]) ? $tvParts[3] : '',
-  );
 }
 
 /* 节目单按时间排序 */
@@ -73,6 +59,11 @@ $tvStation = trim((string) $this->title);
 if ('' === $tvStation) {
   $tvStation = $this->options->title;
 }
+/* 老页面标题写的是「多元电视台」，显示时统一收成「电视台」（导航名去后台改页面标题即可） */
+$tvStation = preg_replace('/^多元(?=电视台)/u', '', $tvStation);
+if ('' === $tvStation) {
+  $tvStation = '电视台';
+}
 $tvLogo = (string) $this->options->JLogo;
 $tvInitial = '';
 if (preg_match('/^./u', $tvStation, $tvM1)) {
@@ -80,6 +71,11 @@ if (preg_match('/^./u', $tvStation, $tvM1)) {
 }
 $tvSite = $this->options->siteUrl;
 $tvNow  = date('H:i');
+$tvHls  = _getAssets('player/artplaypro/hls.min.js', false);
+$tvLinesTotal = 0;
+foreach ($tvChannels as $tvC) {
+  $tvLinesTotal += count($tvC['urls']);
+}
 ?>
 <!DOCTYPE html>
 <html lang="zh-CN"<?php _grayHtmlAttr(); ?>>
@@ -405,6 +401,43 @@ $tvNow  = date('H:i');
       color: var(--minor, #909399);
     }
 
+    /* 分组筛选 */
+    .duy-tv__filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 0 2px 10px;
+    }
+
+    .duy-tv__chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--classC, #e4e7ed);
+      background: var(--background, #fff);
+      color: var(--minor, #909399);
+      font-size: 12px;
+      font-family: inherit;
+      line-height: 1.6;
+      cursor: pointer;
+      transition: .18s;
+      white-space: nowrap;
+    }
+
+    .duy-tv__chip:hover {
+      color: var(--theme, #409eff);
+      border-color: color-mix(in srgb, var(--theme, #409eff) 45%, transparent);
+    }
+
+    .duy-tv__chip.is-on {
+      color: #fff;
+      background: var(--theme, #409eff);
+      border-color: var(--theme, #409eff);
+    }
+
+    html[data-night='night'] .duy-tv__chip {
+      background: transparent;
+    }
+
     .duy-tv__ch-item {
       display: flex;
       align-items: center;
@@ -465,6 +498,7 @@ $tvNow  = date('H:i');
       border-radius: 4px;
       padding: 1px 4px;
       text-transform: uppercase;
+      white-space: nowrap;
     }
 
     .duy-tv__ch-item.is-active .duy-tv__ch-type {
@@ -665,8 +699,13 @@ $tvNow  = date('H:i');
                 <?php endif; ?>
               </div>
               <div class="duy-tv__names">
-                <span class="duy-tv__name"><?php $this->title() ?></span>
-                <span class="duy-tv__slogan">多元电视台 · <?php echo count($tvChannels); ?> 个频道在播</span>
+                <span class="duy-tv__name"><?php echo htmlspecialchars($tvStation, ENT_QUOTES, 'UTF-8'); ?></span>
+                <span class="duy-tv__slogan">
+                  电视台 · <?php echo count($tvChannels); ?> 个频道 / <?php echo $tvLinesTotal; ?> 条线路
+                  <?php if ($tvSourceTime > 0) : ?>
+                    · 源更新 <?php echo date('m-d H:i', $tvSourceTime); ?><?php echo $tvStale ? '（正在后台刷新）' : ''; ?>
+                  <?php endif; ?>
+                </span>
               </div>
               <span class="duy-tv__live"><i></i>LIVE</span>
             </div>
@@ -689,8 +728,8 @@ $tvNow  = date('H:i');
                   <div class="duy-tv__standby-txt">NO SIGNAL</div>
                   <div class="duy-tv__standby-sub">
                     <?php if (empty($tvChannels)) : ?>
-                      还没有频道。在本文正文里每行写一条即可：<br>
-                      频道名 | 播放地址 | 类型(iframe/video/hls，可省)
+                      直播源这次没取到（GitHub 那边暂时连不上）。<br>
+                      稍后刷新本页会自动重试，也可以重载画面。
                     <?php else : ?>
                       从右侧频道列表里选一个开始收看
                     <?php endif; ?>
@@ -706,6 +745,7 @@ $tvNow  = date('H:i');
 
               <div class="duy-tv__ops">
                 <button type="button" data-act="next">换一个频道</button>
+                <button type="button" data-act="line">换线路</button>
                 <button type="button" data-act="reload">重载画面</button>
                 <button type="button" data-act="full">全屏</button>
                 <button type="button" data-act="copy">复制当前地址</button>
@@ -717,26 +757,37 @@ $tvNow  = date('H:i');
                 <span>频道列表</span>
                 <span class="duy-tv__ch-count">共 <?php echo count($tvChannels); ?> 个</span>
               </div>
+              <?php if (!empty($tvChannels)) : ?>
+                <div class="duy-tv__filters" id="duyTvFilters">
+                  <button type="button" class="duy-tv__chip is-on" data-group="all">全部 <?php echo count($tvChannels); ?></button>
+                  <?php foreach (array('央视', '卫视', '港澳台', '其他') as $tvGname) : ?>
+                    <?php if (empty($tvGroups[$tvGname])) continue; ?>
+                    <button type="button" class="duy-tv__chip" data-group="<?php echo htmlspecialchars($tvGname, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($tvGname, ENT_QUOTES, 'UTF-8'); ?> <?php echo $tvGroups[$tvGname]; ?></button>
+                  <?php endforeach; ?>
+                </div>
+              <?php endif; ?>
               <div class="duy-tv__ch-list" id="duyTvChannels">
                 <?php if (empty($tvChannels)) : ?>
                   <div class="duy-tv__empty">
-                    示例：<br>
-                    <code>新闻综合 | https://example.com/live/1</code><br>
-                    <code>纪录频道 | https://cdn.example.com/a.mp4 | video</code><br>
-                    <code>音乐台 | https://cdn.example.com/b.m3u8 | hls</code>
+                    直播源没取回来。它来自 GitHub 上的公开源（best-fan/iptv-sources，每天自动检测更新），
+                    服务器这边网络通的时候刷新页面就会自动补上，不用手填任何地址。
                   </div>
                 <?php else : ?>
                   <?php foreach ($tvChannels as $tvI => $tvCh) : ?>
+                    <?php
+                    $tvAlt = array_slice($tvCh['urls'], 1);
+                    ?>
                     <button type="button"
                       class="duy-tv__ch-item<?php echo 0 === $tvI ? ' is-active' : ''; ?>"
                       data-index="<?php echo $tvI; ?>"
+                      data-group="<?php echo htmlspecialchars($tvCh['group'], ENT_QUOTES, 'UTF-8'); ?>"
                       data-name="<?php echo htmlspecialchars($tvCh['name'], ENT_QUOTES, 'UTF-8'); ?>"
-                      data-url="<?php echo htmlspecialchars($tvCh['url'], ENT_QUOTES, 'UTF-8'); ?>"
-                      data-type="<?php echo htmlspecialchars($tvCh['type'], ENT_QUOTES, 'UTF-8'); ?>"
-                      data-sub="<?php echo htmlspecialchars($tvCh['sub'], ENT_QUOTES, 'UTF-8'); ?>">
+                      data-url="<?php echo htmlspecialchars($tvCh['urls'][0], ENT_QUOTES, 'UTF-8'); ?>"
+                      data-alts="<?php echo htmlspecialchars(implode('|', $tvAlt), ENT_QUOTES, 'UTF-8'); ?>"
+                      data-logo="<?php echo htmlspecialchars($tvCh['logo'], ENT_QUOTES, 'UTF-8'); ?>">
                       <span class="duy-tv__ch-no"><?php echo str_pad($tvI + 1, 2, '0', STR_PAD_LEFT); ?></span>
                       <span class="duy-tv__ch-name"><?php echo htmlspecialchars($tvCh['name'], ENT_QUOTES, 'UTF-8'); ?></span>
-                      <span class="duy-tv__ch-type"><?php echo htmlspecialchars($tvCh['type'], ENT_QUOTES, 'UTF-8'); ?></span>
+                      <span class="duy-tv__ch-type"><?php echo count($tvCh['urls']); ?> 线</span>
                     </button>
                   <?php endforeach; ?>
                 <?php endif; ?>
@@ -799,10 +850,12 @@ $tvNow  = date('H:i');
       var nowEl = document.getElementById('duyTvNow');
       var subEl = document.getElementById('duyTvSub');
       var list = document.getElementById('duyTvChannels');
+      var filters = document.getElementById('duyTvFilters');
       if (!frame || !list) return;
 
       var standbyHTML = frame.innerHTML;
       var current = null;
+      var hlsObj = null;
 
       /* 时钟 */
       var tEl = document.getElementById('duyTvTime');
@@ -817,61 +870,155 @@ $tvNow  = date('H:i');
       tick();
       setInterval(tick, 1000);
 
-      /* 播放 */
-      function play(btn) {
-        if (!btn) return;
-        var url = (btn.getAttribute('data-url') || '').trim();
-        var type = (btn.getAttribute('data-type') || 'iframe').toLowerCase();
-        var name = btn.getAttribute('data-name') || '';
-        var sub = btn.getAttribute('data-sub') || '';
+      function setSub(t) { if (subEl) subEl.textContent = t || ''; }
 
-        /* 高亮 */
+      /* hls.js：Safari / iOS 用系统自带，其余浏览器懒加载主题自带的那份（不依赖外网 CDN） */
+      var hlsSrc = <?php echo json_encode($tvHls, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>;
+      var hlsState = 0; /* 0 未加载 1 加载中 2 可用 3 失败 */
+      function ensureHls(cb) {
+        if (window.Hls) return cb(true);
+        if (!hlsSrc) return cb(false);
+        if (hlsState === 3) return cb(false);
+        if (hlsState === 1) { setTimeout(function () { ensureHls(cb); }, 150); return; }
+        hlsState = 1;
+        var s = document.createElement('script');
+        s.src = hlsSrc;
+        s.onload = function () { hlsState = window.Hls ? 2 : 3; cb(!!window.Hls); };
+        s.onerror = function () { hlsState = 3; cb(false); };
+        document.head.appendChild(s);
+      }
+
+      /* 一个频道可能有多条线路，第一条不通自动换下一条 */
+      function linesOf(btn) {
+        var arr = [];
+        var main = (btn.getAttribute('data-url') || '').trim();
+        if (main) arr.push(main);
+        var alts = (btn.getAttribute('data-alts') || '').split('|');
+        for (var i = 0; i < alts.length; i++) {
+          var u = (alts[i] || '').trim();
+          if (u) arr.push(u);
+        }
+        return arr;
+      }
+
+      function killPlayer() {
+        if (hlsObj) { try { hlsObj.destroy(); } catch (e) {} hlsObj = null; }
+        frame.innerHTML = '';
+      }
+
+      function tryNext() {
+        if (!current) return;
+        if (current.idx + 1 < current.urls.length) {
+          setSub('这条线路不通，自动换第 ' + (current.idx + 2) + ' 条…');
+          play(current.btn, current.idx + 1);
+        } else {
+          setSub('这个频道的线路都没通，换一个频道试试');
+        }
+      }
+
+      function play(btn, lineIdx) {
+        if (!btn) return;
+        lineIdx = lineIdx || 0;
+        var urls = linesOf(btn);
+        var name = btn.getAttribute('data-name') || '';
+
         var items = list.querySelectorAll('.duy-tv__ch-item');
         for (var i = 0; i < items.length; i++) items[i].classList.remove('is-active');
         btn.classList.add('is-active');
 
         if (nowEl) nowEl.textContent = name || '待机中';
-        if (subEl) subEl.textContent = sub;
-        current = { url: url, type: type, name: name, sub: sub };
+        current = { btn: btn, urls: urls, idx: lineIdx, name: name };
 
-        frame.innerHTML = '';
-        if (!url) {
+        killPlayer();
+        if (!urls.length) {
           frame.innerHTML = standbyHTML;
-          if (nowEl) nowEl.textContent = '待机中';
-          if (subEl) subEl.textContent = '这个频道还没填播放地址';
+          setSub('这个频道暂时没有可用线路');
           return;
         }
 
-        if (type === 'video' || type === 'hls') {
-          var v = document.createElement('video');
-          v.src = url;
-          v.controls = true;
-          v.autoplay = true;
-          v.playsInline = true;
-          v.setAttribute('webkit-playsinline', 'true');
-          v.setAttribute('x5-playsinline', 'true');
-          frame.appendChild(v);
-          if (type === 'hls' && !v.canPlayType('application/vnd.apple.mpegurl')) {
-            if (subEl) subEl.textContent = (sub ? sub + ' · ' : '') + '当前浏览器不支持 m3u8，Safari / 微信可直接播，其它请换 iframe 源';
+        var url = urls[lineIdx];
+        setSub(urls.length > 1 ? '线路 ' + (lineIdx + 1) + '/' + urls.length : '');
+
+        /* 非 m3u8（mp4 / 网页直播页）走原样播放 */
+        if (!/\.m3u8(\?|$)/i.test(url)) {
+          if (/\.(mp4|webm|ogv|ogg|mov)(\?|$)/i.test(url)) {
+            var mv = document.createElement('video');
+            mv.src = url; mv.controls = true; mv.autoplay = true; mv.playsInline = true;
+            mv.onerror = tryNext;
+            frame.appendChild(mv);
+          } else {
+            var f = document.createElement('iframe');
+            f.src = url;
+            f.setAttribute('allowfullscreen', 'true');
+            f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+            f.setAttribute('referrerpolicy', 'no-referrer');
+            frame.appendChild(f);
           }
-        } else {
-          var f = document.createElement('iframe');
-          f.src = url;
-          f.setAttribute('allowfullscreen', 'true');
-          f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
-          f.setAttribute('referrerpolicy', 'no-referrer');
-          frame.appendChild(f);
+          return;
         }
+
+        var v = document.createElement('video');
+        v.controls = true;
+        v.autoplay = true;
+        v.muted = false;
+        v.playsInline = true;
+        v.setAttribute('webkit-playsinline', 'true');
+        v.setAttribute('x5-playsinline', 'true');
+        frame.appendChild(v);
+
+        /* Safari / iOS：系统原生就能播 m3u8 */
+        if (v.canPlayType('application/vnd.apple.mpegurl') && !window.MediaSource) {
+          v.src = url;
+          v.onerror = tryNext;
+          return;
+        }
+
+        ensureHls(function (ok) {
+          if (!ok) {
+            v.src = url;
+            v.onerror = tryNext;
+            setSub('浏览器缺 HLS 组件，已改用系统播放，可能播不了');
+            return;
+          }
+          try {
+            hlsObj = new window.Hls({ maxBufferLength: 30, manifestLoadingTimeOut: 12000 });
+            hlsObj.loadSource(url);
+            hlsObj.attachMedia(v);
+            hlsObj.on(window.Hls.Events.ERROR, function (e, data) {
+              if (!data || !data.fatal) return;
+              tryNext();
+            });
+          } catch (err) {
+            tryNext();
+          }
+        });
       }
 
       list.addEventListener('click', function (e) {
         var btn = e.target.closest ? e.target.closest('.duy-tv__ch-item') : null;
-        if (btn) play(btn);
+        if (btn) play(btn, 0);
       });
+
+      /* 分组筛选 */
+      if (filters) {
+        filters.addEventListener('click', function (e) {
+          var chip = e.target.closest ? e.target.closest('.duy-tv__chip') : null;
+          if (!chip) return;
+          var chips = filters.querySelectorAll('.duy-tv__chip');
+          for (var i = 0; i < chips.length; i++) chips[i].classList.remove('is-on');
+          chip.classList.add('is-on');
+          var g = chip.getAttribute('data-group') || 'all';
+          var items = list.querySelectorAll('.duy-tv__ch-item');
+          for (var j = 0; j < items.length; j++) {
+            var show = (g === 'all' || items[j].getAttribute('data-group') === g);
+            items[j].style.display = show ? '' : 'none';
+          }
+        });
+      }
 
       /* 默认播第一个频道 */
       var first = list.querySelector('.duy-tv__ch-item');
-      if (first) play(first);
+      if (first) play(first, 0);
 
       /* 工具栏 */
       var ops = document.querySelector('.duy-tv__ops');
@@ -883,10 +1030,12 @@ $tvNow  = date('H:i');
           var items = list.querySelectorAll('.duy-tv__ch-item');
 
           if (act === 'reload') {
-            var el = frame.querySelector('iframe, video');
-            if (el && current) {
-              if (el.tagName === 'IFRAME') el.src = current.url;
-              else { el.load(); el.play && el.play(); }
+            if (current && current.btn) play(current.btn, current.idx);
+          } else if (act === 'line') {
+            if (current && current.urls.length > 1) {
+              play(current.btn, (current.idx + 1) % current.urls.length);
+            } else {
+              setSub('这个频道只有一条线路');
             }
           } else if (act === 'full') {
             var target = frame.querySelector('iframe, video') || frame;
@@ -897,18 +1046,22 @@ $tvNow  = date('H:i');
             for (var i = 0; i < items.length; i++) {
               if (items[i].classList.contains('is-active')) { idx = i; break; }
             }
-            play(items[(idx + 1) % items.length]);
-          } else if (act === 'copy' && current && current.url) {
+            for (var k = 1; k <= items.length; k++) {
+              var cand = items[(idx + k) % items.length];
+              if (cand.style.display !== 'none') { play(cand, 0); break; }
+            }
+          } else if (act === 'copy' && current && current.urls[current.idx]) {
+            var url = current.urls[current.idx];
             var done = function () {
               var old = b.textContent;
               b.textContent = '已复制';
               setTimeout(function () { b.textContent = old; }, 1400);
             };
             if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(current.url).then(done, done);
+              navigator.clipboard.writeText(url).then(done, done);
             } else {
               var ta = document.createElement('textarea');
-              ta.value = current.url;
+              ta.value = url;
               ta.style.position = 'fixed';
               ta.style.opacity = '0';
               document.body.appendChild(ta);
