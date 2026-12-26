@@ -358,12 +358,20 @@
    这里用 !important 把滚动权收回来；本文件只在这个页面加载，
    不影响后台其它页面。
    ============================================================ */
-html:has(.joe_config),
-body:has(.joe_config) {
+html:has(.joe_config) {
   height: auto !important;
   max-height: none !important;
   overflow-x: hidden !important;
   overflow-y: auto !important;
+}
+
+/* body 必须保持 visible：一旦给 body 加了 overflow（哪怕是 overflow-x:hidden），
+   body 就成了高度=内容高度的滚动容器，它自己并不滚，里面的 position:sticky
+   侧边栏就再也钉不住，会跟着整页滚走。 */
+body:has(.joe_config) {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
 }
 
 .joe_config,

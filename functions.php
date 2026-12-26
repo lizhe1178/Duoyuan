@@ -18,10 +18,16 @@ function themeConfig($form)
   } catch (Exception $e) {
   }
 ?>
+  <?php
+  /* 这两支文件改得频繁，带上文件修改时间做缓存钥匙：
+     覆盖主题后浏览器一定会拿新文件，不用再教用户 Ctrl+F5。 */
+  $duyCssVer = @filemtime(__DIR__ . '/assets/typecho/config/css/duy.update.admin.css') ?: _getVersion();
+  $duyJsVer  = @filemtime(__DIR__ . '/assets/typecho/config/js/duy.update.admin.js') ?: _getVersion();
+  ?>
   <link rel="stylesheet" href="<?php _getAssets('assets/typecho/config/css/joe.config.min.css') ?>">
-  <link rel="stylesheet" href="<?php echo _getAssets('assets/typecho/config/css/duy.update.admin.css', false) . '?v=' . _getVersion() ?>">
+  <link rel="stylesheet" href="<?php echo _getAssets('assets/typecho/config/css/duy.update.admin.css', false) . '?v=' . $duyCssVer ?>">
   <script src="<?php _getAssets('assets/typecho/config/js/joe.config.min.js') ?>"></script>
-  <script src="<?php echo _getAssets('assets/typecho/config/js/duy.update.admin.js', false) . '?v=' . _getVersion() ?>"></script>
+  <script src="<?php echo _getAssets('assets/typecho/config/js/duy.update.admin.js', false) . '?v=' . $duyJsVer ?>"></script>
   <div class="joe_config">
     <div>
       <div class="joe_config__aside">
