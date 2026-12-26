@@ -173,32 +173,35 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       color: #6f6f75;
     }
 
-    /* 画面右上角当前台 */
-    .yspv__badge {
-      position: absolute;
-      top: 12px;
-      left: 14px;
-      z-index: 3;
+    /* 画面顶部的「正在播放 / 时间」条 */
+    .yspv__left {
+      min-width: 0;
+    }
+
+    .yspv__hd {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 5px 10px;
-      border-radius: 3px;
-      background: rgba(0, 0, 0, .55);
-      backdrop-filter: blur(4px);
-      color: #fff;
+      gap: 10px;
+      height: 38px;
+      padding: 0 12px;
+      margin-bottom: 8px;
+      border-radius: 4px;
+      background: #131316;
+      border-bottom: 1px solid var(--yspv-line);
+      color: var(--yspv-dim);
       font-size: 12px;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity .2s;
+      overflow: hidden;
     }
 
-    .yspv__stage:hover .yspv__badge,
-    .yspv__badge.is-on {
-      opacity: 1;
+    .yspv__hd-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+      color: #9c9ca3;
     }
 
-    .yspv__badge i {
+    .yspv__hd-live i {
       width: 6px;
       height: 6px;
       border-radius: 50%;
@@ -206,9 +209,34 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       box-shadow: 0 0 0 3px rgba(226, 59, 59, .18);
     }
 
-    .yspv__badge em {
-      font-style: normal;
-      color: #b9b9bd;
+    .yspv__hd-name {
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .yspv__hd-line {
+      flex: 0 0 auto;
+      padding: 1px 6px;
+      border: 1px solid var(--yspv-line);
+      border-radius: 2px;
+      font-size: 11px;
+      color: #8d8d95;
+    }
+
+    .yspv__hd-clock {
+      margin-left: auto;
+      flex: 0 0 auto;
+      color: #8d8d95;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .yspv__hd-clock b {
+      color: #cfcfd4;
+      font-weight: 500;
     }
 
     /* 静音自动播放时的开声小按钮 */
@@ -372,6 +400,12 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       color: #fff;
     }
 
+    /* 关键：.yspv__ch 自身有 display:flex，会盖掉 [hidden] 的 UA display:none，
+       必须显式声明，否则页签切换后频道列表不分央视/卫视/地方 */
+    .yspv__ch[hidden] {
+      display: none;
+    }
+
     .yspv__ch-name {
       flex: 1;
       min-width: 0;
@@ -471,23 +505,28 @@ foreach ($tvTabs as $tvGkey => $tvG) {
 
           <div class="yspv__grid">
             <!-- 画面 -->
-            <div class="yspv__stage">
-              <div class="yspv__badge" id="yspvBadge">
-                <i></i><span id="duyTvNow">待机中</span><em id="duyTvLine"></em>
+            <div class="yspv__left">
+              <div class="yspv__hd">
+                <span class="yspv__hd-live"><i></i>正在播放</span>
+                <span class="yspv__hd-name" id="duyTvNow">待机中</span>
+                <span class="yspv__hd-line" id="duyTvLine"></span>
+                <span class="yspv__hd-clock">时间：<b id="duyTvClock"><?php echo date('H:i:s'); ?></b></span>
               </div>
-              <div class="yspv__frame" id="duyTvFrame">
-                <div class="yspv__standby">
-                  <b>NO SIGNAL</b>
-                  <span>
-                    <?php if (empty($tvChannels)) : ?>
-                      直播源这次没取到，稍后刷新本页会自动重试。
-                    <?php else : ?>
-                      从右侧频道栏里选一个台开始收看
-                    <?php endif; ?>
-                  </span>
+              <div class="yspv__stage">
+                <div class="yspv__frame" id="duyTvFrame">
+                  <div class="yspv__standby">
+                    <b>NO SIGNAL</b>
+                    <span>
+                      <?php if (empty($tvChannels)) : ?>
+                        直播源这次没取到，稍后刷新本页会自动重试。
+                      <?php else : ?>
+                        从右侧频道栏里选一个台开始收看
+                      <?php endif; ?>
+                    </span>
+                  </div>
                 </div>
+                <button type="button" class="yspv__sound" id="yspvSound" hidden>🔇 点击开声</button>
               </div>
-              <button type="button" class="yspv__sound" id="yspvSound" hidden>🔇 点击开声</button>
             </div>
 
             <!-- 频道栏 -->
@@ -534,8 +573,6 @@ foreach ($tvTabs as $tvGkey => $tvG) {
             <button type="button" data-act="next">换台</button>
             <button type="button" data-act="line">换线路</button>
             <button type="button" data-act="reload">重载</button>
-            <button type="button" data-act="full">全屏</button>
-            <button type="button" data-act="copy">复制地址</button>
             <span class="yspv__sub" id="duyTvSub">
               <?php echo count($tvChannels); ?> 个频道 / <?php echo $tvLinesTotal; ?> 条线路<?php if ($tvSourceTime > 0) : ?> · 源更新 <?php echo date('m-d H:i', $tvSourceTime); ?><?php echo $tvStale ? '（后台刷新中）' : ''; ?><?php endif; ?>
             </span>
@@ -595,10 +632,20 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       var nowEl = document.getElementById('duyTvNow');
       var lineEl = document.getElementById('duyTvLine');
       var subEl = document.getElementById('duyTvSub');
-      var badge = document.getElementById('yspvBadge');
+      var clockEl = document.getElementById('duyTvClock');
       var list = document.getElementById('duyTvChannels');
       var filters = document.getElementById('duyTvFilters');
       if (!frame || !list) return;
+
+      /* 顶部条上的走秒 */
+      if (clockEl) {
+        var tickClock = function () {
+          var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+          clockEl.textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+        };
+        tickClock();
+        setInterval(tickClock, 1000);
+      }
 
       var standbyHTML = frame.innerHTML;
       var current = null;
@@ -831,10 +878,6 @@ foreach ($tvTabs as $tvGkey => $tvG) {
             } else {
               setSub('这个台只有一条线路');
             }
-          } else if (act === 'full') {
-            var target = frame.querySelector('iframe, video') || frame;
-            if (target.requestFullscreen) target.requestFullscreen();
-            else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
           } else if (act === 'next' && items.length) {
             var idx = 0;
             for (var i = 0; i < items.length; i++) {
@@ -842,27 +885,8 @@ foreach ($tvTabs as $tvGkey => $tvG) {
             }
             var cand = items[(idx + 1) % items.length];
             if (cand) play(cand, 0);
-          } else if (act === 'copy' && current && current.urls[current.idx]) {
-            var u = current.urls[current.idx];
-            var done = function () {
-              var old = b.textContent;
-              b.textContent = '已复制';
-              setTimeout(function () { b.textContent = old; }, 1400);
-            };
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(u).then(done, function () { prompt('复制这个地址：', u); });
-            } else {
-              prompt('复制这个地址：', u);
-            }
           }
         });
-      }
-
-      /* 鼠标移到画面上时露出当前台的小标 */
-      var stage = frame.parentNode;
-      if (stage && badge) {
-        stage.addEventListener('mouseenter', function () { badge.classList.add('is-on'); });
-        stage.addEventListener('mouseleave', function () { badge.classList.remove('is-on'); });
       }
     })();
   </script>

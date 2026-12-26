@@ -22,7 +22,7 @@ function _getVersion()
 {
   static $cache = null;
   if (null !== $cache) return $cache;
-  $cache = '1.3.8';
+  $cache = '1.3.9';
   $file = dirname(__DIR__) . '/index.php';
   if (is_file($file)) {
     $head = (string) @file_get_contents($file, false, null, 0, 1200);
