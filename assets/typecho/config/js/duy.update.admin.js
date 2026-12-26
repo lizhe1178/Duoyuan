@@ -9,7 +9,7 @@
  *   - 进后台静默调一次 update_check，后端会去 GitHub 仓库 main 分支的 index.php 读 @version
  *     （raw.githubusercontent.com → jsdelivr 各节点依次尝试，结果缓存 10 分钟）；
  *   - 有新版本 → 徽章「有新版本 vX」（红色）；已最新 → 徽章「已是最新版本」（绿色）；
- *   - 点版本号：照常在新窗口打开仓库（a 标签默认行为），同时弹出「手动覆盖说明」对话框；
+ *   - 点版本号：先弹出「手动覆盖说明」对话框，不自动跳转；去仓库下载由对话框里的按钮触发；
  *   - 没有「立即升级」按钮，也没有自动下载覆盖：升级由用户下载 zip 手动完成。
  *
  * 接口：/index.php/joe/api?routeType=update_check（仅管理员）
@@ -77,8 +77,9 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  /* 点版本号：先弹说明，a 标签的默认跳转照样在——仓库在新窗口打开，说明留在这个窗口 */
-  verLink && verLink.addEventListener('click', function () {
+  /* 点版本号：只弹说明，不跳仓库——仓库链接放在对话框里，用户自己点才去 */
+  verLink && verLink.addEventListener('click', function (e) {
+    e.preventDefault();
     openModal();
   });
 
@@ -100,7 +101,7 @@ document.addEventListener('DOMContentLoaded', function () {
       current = res.current || current;
       if (res.needUpdate) {
         setBadge('有新版本 v' + res.latest, 'new');
-        setHint('仓库已经是 v' + res.latest + '，本地还停在 v' + current + '：点上面的版本号去仓库下载，按弹窗里的位置和备份说明覆盖。', true);
+        setHint('仓库已经是 v' + res.latest + '，本地还停在 v' + current + '：点上面的版本号看覆盖说明，再去仓库下载 zip。', true);
       } else {
         setBadge('已是最新版本', 'ok');
         setHint('');  /* 已是最新时不显示任何提示，只留徽章 */

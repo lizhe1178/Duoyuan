@@ -66,7 +66,7 @@ function themeConfig($form)
             <button type="button" class="duy-modal__x" data-duy-close aria-label="关闭">×</button>
           </div>
           <div class="duy-modal__body">
-            <p class="duy-modal__lead">已经帮你打开仓库页面。下载 <b>main</b> 分支的 zip，按下面三步覆盖，别整包乱丢。</p>
+            <p class="duy-modal__lead">先看清位置和要备份的东西，再去仓库下 zip 覆盖。下面按钮会新窗口打开 GitHub。</p>
             <ol class="duy-modal__steps">
               <li>
                 <b>解压位置</b>：解压到站点的 <code>usr/themes/</code>，最终要得到 <code>usr/themes/Duoyuan/index.php</code>。
