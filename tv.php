@@ -109,15 +109,16 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       --yspv-dim: #8b8b91;
       --yspv-hot: #e23b3b;
       background: var(--yspv-bg);
-      margin: 0 -20px;
-      padding: 18px 20px 26px;
+      margin: 0;
+      padding: 16px 18px 24px;
+      border-radius: 0;
     }
 
     .yspv__grid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 300px;
       gap: 18px;
-      align-items: stretch;
+      align-items: start;
       max-width: 1600px;
       margin: 0 auto;
     }
@@ -128,8 +129,8 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       background: #000;
       border-radius: 4px;
       overflow: hidden;
+      width: 100%;
       aspect-ratio: 16 / 9;
-      min-height: 320px;
     }
 
     .yspv__frame {
@@ -279,9 +280,8 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      min-height: 320px;
-      max-height: none;
       height: auto;
+      max-height: min(76vh, 720px);
     }
 
     .yspv__tabs {
@@ -448,8 +448,7 @@ foreach ($tvTabs as $tvGkey => $tvG) {
 
     @media (max-width: 900px) {
       .yspv {
-        margin: 0 -12px;
-        padding: 12px;
+        padding: 12px 10px 18px;
       }
 
       .yspv__grid {
