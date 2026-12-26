@@ -7,9 +7,9 @@
  *
  **/
 
-/* ---------- 直播源：固定来自 vbskycn/iptv ----------
- * 频道不再从正文里填：源每天自动检测更新，服务端抓取后缓存 12 小时，
- * 过期先给旧内容、响应结束后再后台刷新，访客不用等。
+/* ---------- 直播源：固定来自 autom3u.com（央视内置 + vbskycn/iptv 备用） ----------
+ * 频道不再从正文里填：主源 autom3u 的中国订阅每 6 小时刷新一次，备用源 vbskycn/iptv 每 12 小时刷新，
+ * 央视各台随主题内置（源目录页抓取并验活），过期先给旧内容、响应结束后再后台刷新，访客不用等。
  * 页面正文只用来写可选的节目单（@20:00 新闻联播）和说明文字。
  */
 $tvIptv       = _duyIptvChannels();
@@ -769,8 +769,8 @@ foreach ($tvChannels as $tvC) {
               <div class="duy-tv__ch-list" id="duyTvChannels">
                 <?php if (empty($tvChannels)) : ?>
                   <div class="duy-tv__empty">
-                    直播源没取回来。它来自 GitHub 上的公开源（vbskycn/iptv，每天自动检测更新），
-                    服务器这边网络通的时候刷新页面就会自动补上，不用手填任何地址。
+                    直播源没取回来。频道来自 autom3u.com 的公开订阅（央视各台随主题内置，GitHub 上的
+                    vbskycn/iptv 只做备用），服务器这边网络通的时候刷新页面就会自动补上，不用手填任何地址。
                   </div>
                 <?php else : ?>
                   <?php foreach ($tvChannels as $tvI => $tvCh) : ?>
@@ -872,6 +872,19 @@ foreach ($tvChannels as $tvC) {
 
       function setSub(t) { if (subEl) subEl.textContent = t || ''; }
 
+      /* 直播代理：把源地址编码成 ?duy_hls=… 交给本站转发，
+         跨域、Referer、http/https 混用这些毛病一次解决 */
+      var proxyBase = location.origin + location.pathname + '?duy_hls=';
+      function proxyUrl(u) {
+        try {
+          var s = window.btoa(unescape(encodeURIComponent(u)));
+          s = s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+          return proxyBase + s;
+        } catch (e) {
+          return u;
+        }
+      }
+
       /* hls.js：Safari / iOS 用系统自带，其余浏览器懒加载主题自带的那份（不依赖外网 CDN） */
       var hlsSrc = <?php echo json_encode($tvHls, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); ?>;
       var hlsState = 0; /* 0 未加载 1 加载中 2 可用 3 失败 */
@@ -937,18 +950,20 @@ foreach ($tvChannels as $tvC) {
         }
 
         var url = urls[lineIdx];
+        /* 统一走本站代理：源站大多不回 CORS、有的还查 Referer，
+           直连在浏览器里会「线路都没通」，代理一次就正常了 */
+        var playUrl = proxyUrl(url);
         setSub(urls.length > 1 ? '线路 ' + (lineIdx + 1) + '/' + urls.length : '');
 
         /* 非 m3u8（mp4 / 网页直播页）走原样播放 */
-        if (!/\.m3u8(\?|$)/i.test(url)) {
-          if (/\.(mp4|webm|ogv|ogg|mov)(\?|$)/i.test(url)) {
+        if (!/\.m3u8(\?|$)/i.test(url)) {          if (/\.(mp4|webm|ogv|ogg|mov)(\?|$)/i.test(url)) {
             var mv = document.createElement('video');
-            mv.src = url; mv.controls = true; mv.autoplay = true; mv.playsInline = true;
+            mv.src = playUrl; mv.controls = true; mv.autoplay = true; mv.playsInline = true;
             mv.onerror = tryNext;
             frame.appendChild(mv);
           } else {
             var f = document.createElement('iframe');
-            f.src = url;
+            f.src = playUrl;
             f.setAttribute('allowfullscreen', 'true');
             f.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
             f.setAttribute('referrerpolicy', 'no-referrer');
@@ -968,21 +983,21 @@ foreach ($tvChannels as $tvC) {
 
         /* Safari / iOS：系统原生就能播 m3u8 */
         if (v.canPlayType('application/vnd.apple.mpegurl') && !window.MediaSource) {
-          v.src = url;
+          v.src = playUrl;
           v.onerror = tryNext;
           return;
         }
 
         ensureHls(function (ok) {
           if (!ok) {
-            v.src = url;
+            v.src = playUrl;
             v.onerror = tryNext;
             setSub('浏览器缺 HLS 组件，已改用系统播放，可能播不了');
             return;
           }
           try {
             hlsObj = new window.Hls({ maxBufferLength: 30, manifestLoadingTimeOut: 12000 });
-            hlsObj.loadSource(url);
+            hlsObj.loadSource(playUrl);
             hlsObj.attachMedia(v);
             hlsObj.on(window.Hls.Events.ERROR, function (e, data) {
               if (!data || !data.fatal) return;

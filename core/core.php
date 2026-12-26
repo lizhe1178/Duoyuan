@@ -43,6 +43,9 @@ _startCountTime();
 /* 主题初始化 */
 function themeInit($self)
 {
+  /* 多元主题：电视台直播代理（带 ?duy_hls= 的请求直接吐流并结束，其它请求原样往下走） */
+  _duyHlsProxy();
+
   /* 多元主题：微信 / QQ 防洪拦截（全局设置开启时生效，命中则直接输出提示页并结束） */
   _duyAntiBlock();
 

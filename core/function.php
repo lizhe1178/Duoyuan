@@ -22,7 +22,7 @@ function _getVersion()
 {
   static $cache = null;
   if (null !== $cache) return $cache;
-  $cache = '1.3.4';
+  $cache = '1.3.6';
   $file = dirname(__DIR__) . '/index.php';
   if (is_file($file)) {
     $head = (string) @file_get_contents($file, false, null, 0, 1200);
@@ -797,16 +797,223 @@ function _duyRepoFetch($parsed)
 }
 
 /* --------------------------------------------------
-   电视台 · 直播源（vbskycn/iptv）
+   电视台 · 直播代理（同源播放）
 
-   - 频道全部来自 GitHub 上每日自动检测更新的公开源，页面正文不用再填任何播放地址
-   - 抓回的 m3u 原文缓存到 usr/uploads/duy_iptv_vbsky.m3u8，默认 12 小时内只读本地文件，过期才回源
-   - 回源顺序：gcore → fastly → cdn → raw；全挂了就用旧缓存，实在没有返回空数组（模板自己提示）
-   - 同一直播频道有多条线路时按 response-time 排序留最快的 3 条；新源没有该字段就按源内顺序
+   公开源的毛病不只是通不通：很多源站不回 Access-Control-Allow-Origin，
+   hls.js 用 XHR 拉清单和切片时浏览器直接拒掉；还有的是 http 页面嵌 https 源、
+   要求 Referer 才能播。所以统一让本站代理一次：
+   - 前端把源地址编码成 ?duy_hls=<base64url> 交给当前页面
+   - 代理取回 m3u8 后把里面每条地址改写回本站的 ?duy_hls=…，再吐给播放器
+   - 切片（.ts/.m4s/.key）原样转发，Range 也原样转发
+   - 只放行公网 http/https，内网地址一律拒绝，避免被当成内网代理用
    -------------------------------------------------- */
 
-/* 直播源候选地址（同一个文件的多条线路，谁连通就用谁；国内实测 gcore 最快） */
+/* 源地址 → 代理参数 */
+function _duyHlsProxyUrl($url)
+{
+  $b64 = rtrim(strtr(base64_encode($url), '+/', '-_'), '=');
+  return '?duy_hls=' . $b64;
+}
+
+/* 代理参数 → 源地址 */
+function _duyHlsDecode($value)
+{
+  $v = strtr((string) $value, '-_', '+/');
+  $pad = strlen($v) % 4;
+  if ($pad) $v .= str_repeat('=', 4 - $pad);
+  $url = @base64_decode($v, true);
+  return is_string($url) ? $url : '';
+}
+
+/* 相对地址按清单地址补全 */
+function _duyHlsAbsolute($base, $rel)
+{
+  $rel = trim($rel);
+  if ($rel === '') return '';
+  if (preg_match('#^https?://#i', $rel)) return $rel;
+  $p = @parse_url($base);
+  if (!$p || empty($p['scheme']) || empty($p['host'])) return '';
+  $root = $p['scheme'] . '://' . $p['host'] . (isset($p['port']) ? ':' . $p['port'] : '');
+  if (substr($rel, 0, 2) === '//') return $p['scheme'] . ':' . $rel;
+  if ($rel[0] === '/') return $root . $rel;
+
+  $dir = isset($p['path']) ? $p['path'] : '/';
+  $dir = substr($dir, 0, strrpos($dir, '/') + 1);
+  if ($dir === '') $dir = '/';
+  $path = $dir . $rel;
+  /* 消掉 ./ 和 ../ */
+  $out = array();
+  foreach (explode('/', $path) as $seg) {
+    if ($seg === '' && !$out) { $out[] = ''; continue; }
+    if ($seg === '.' || $seg === '') continue;
+    if ($seg === '..') { if (count($out) > 1) array_pop($out); continue; }
+    $out[] = $seg;
+  }
+  return $root . '/' . implode('/', array_filter($out, 'strlen'));
+}
+
+/* 只允许公网 http/https */
+function _duyHlsAllowed($url)
+{
+  if (!preg_match('#^https?://([^/:]+)#i', $url, $m)) return false;
+  $host = strtolower($m[1]);
+  if ($host === 'localhost' || substr($host, -6) === '.local') return false;
+  if (filter_var($host, FILTER_VALIDATE_IP)) {
+    if (!filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return false;
+    return true;
+  }
+  return (bool) preg_match('/^[a-z0-9.-]+$/i', $host);
+}
+
+/* m3u8 原文 → 所有地址改写成代理地址 */
+function _duyHlsRewrite($body, $base)
+{
+  $out = array();
+  foreach (preg_split('/\r\n|\r|\n/', $body) as $line) {
+    $t = trim($line);
+    if ($t === '') { $out[] = ''; continue; }
+    if ($t[0] === '#') {
+      /* 密钥、初始化段、字幕轨这些写在属性里 */
+      $out[] = preg_replace_callback('/URI="([^"]+)"/i', function ($m) use ($base) {
+        $abs = _duyHlsAbsolute($base, $m[1]);
+        return $abs === '' ? $m[0] : 'URI="' . _duyHlsProxyUrl($abs) . '"';
+      }, $t);
+      continue;
+    }
+    $abs = _duyHlsAbsolute($base, $t);
+    $out[] = $abs === '' ? $t : _duyHlsProxyUrl($abs);
+  }
+  return implode("\n", $out) . "\n";
+}
+
+/* 真正干活：被 themeInit 调起来，一进页面就判断有没有代理请求 */
+function _duyHlsProxy()
+{
+  if (!isset($_GET['duy_hls'])) return false;
+  $url = _duyHlsDecode($_GET['duy_hls']);
+  if ($url === '' || !_duyHlsAllowed($url)) {
+    http_response_code(400);
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo 'bad url';
+    exit;
+  }
+  if (!function_exists('curl_init')) {
+    http_response_code(501);
+    exit;
+  }
+
+  /* 只有 m3u8 清单需要整份读进来改写；切片一律边收边吐，不能先存内存 */
+  $isList = (bool) preg_match('/\.m3u8(\?|$)/i', $url);
+
+  while (ob_get_level() > 0) @ob_end_clean();
+  header('Access-Control-Allow-Origin: *');
+  header('Cache-Control: no-store, no-cache, must-revalidate');
+  header('X-Robots-Tag: noindex');
+  if ($isList) header('Content-Type: application/vnd.apple.mpegurl');
+
+  $range = isset($_SERVER['HTTP_RANGE']) ? (string) $_SERVER['HTTP_RANGE'] : '';
+  $head = array();
+  $body = '';
+  $started = false;
+
+  $ch = curl_init($url);
+  $opts = array(
+    CURLOPT_TIMEOUT => 60,
+    CURLOPT_CONNECTTIMEOUT => 8,
+    CURLOPT_FOLLOWLOCATION => true,
+    CURLOPT_MAXREDIRS => 5,
+    CURLOPT_SSL_VERIFYPEER => false,
+    CURLOPT_SSL_VERIFYHOST => false,
+    CURLOPT_HTTPHEADER => array(
+      'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36',
+      'Accept: */*',
+    ),
+    CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$head) {
+      $head[] = trim($line);
+      return strlen($line);
+    },
+  );
+  if ($range !== '') $opts[CURLOPT_RANGE] = str_replace('bytes=', '', $range);
+
+  if ($isList) {
+    $opts[CURLOPT_RETURNTRANSFER] = true;
+  } else {
+    /* 边收边发：直播切片几 MB，攒在内存里会让播放器一直转圈 */
+    $opts[CURLOPT_WRITEFUNCTION] = function ($ch, $chunk) use (&$started, &$head, &$body) {
+      if (!$started) {
+        $type = '';
+        foreach ($head as $h) {
+          if (stripos($h, 'content-type:') === 0) $type = trim(substr($h, 13));
+        }
+        header('Content-Type: ' . ($type !== '' ? $type : 'video/mp2t'));
+        $started = true;
+      }
+      /* 顺手把前一小段留出来，判断是不是误当切片的 m3u8 */
+      if (strlen($body) < 64) $body .= $chunk;
+      echo $chunk;
+      @flush();
+      return strlen($chunk);
+    };
+  }
+
+  curl_setopt_array($ch, $opts);
+  $resp = curl_exec($ch);
+  $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+  $eff = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
+  $type = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+  curl_close($ch);
+
+  if ($code < 200 || $code >= 400) {
+    if (!$started) http_response_code($code > 0 ? $code : 502);
+    exit;
+  }
+
+  if ($isList) {
+    $text = (string) $resp;
+    if (strpos(ltrim(substr($text, 0, 64)), '#EXTM3U') === false) {
+      http_response_code(502);
+      exit;
+    }
+    echo _duyHlsRewrite($text, $eff !== '' ? $eff : $url);
+    exit;
+  }
+
+  /* 没扩展名但其实是清单（有些源就是这样），开头没吐过东西还能补救 */
+  if (!$started) {
+    if (strpos(ltrim(substr($body, 0, 64)), '#EXTM3U') === 0) {
+      header('Content-Type: application/vnd.apple.mpegurl');
+      echo _duyHlsRewrite((string) $body, $eff !== '' ? $eff : $url);
+    } else {
+      header('Content-Type: ' . ($type !== '' ? $type : 'video/mp2t'));
+      echo $body;
+    }
+  }
+  exit;
+}
+
+/* --------------------------------------------------
+   电视台 · 直播源（主源 autom3u.com + 备用源 vbskycn/iptv）
+
+   - 频道全部来自公开源，页面正文不用再填任何播放地址
+   - 主源：autom3u.com 的中国订阅 cn.m3u，缓存 usr/uploads/duy_iptv_main.m3u8（6 小时）
+   - 央视补齐：autom3u 的频道目录页（/zh/channels）里的 CCTV 源离线抓好、验活后内置在主题里，
+     见 _duyIptvCctvRaw()，跟着版本发布，不额外联网、不依赖任何第三方仓库
+   - 备用源：vbskycn/iptv 的 tv/iptv4.m3u（频道最多，补地方台/卫视），缓存 usr/uploads/duy_iptv_backup.m3u8（12 小时）
+   - 合并顺序：央视内置 → autom3u → vbskycn；同一直播频道最多留 4 条线路，主源优先，备用源补在前面几条都不通的时候
+   - 主源慢、限速、抓不到都不影响页面：有旧缓存先发旧的，回源丢到响应结束之后
+   -------------------------------------------------- */
+
+/* 主源候选地址（autom3u 中国订阅，同一个订阅的两条导出方式） */
 function _duyIptvCandidates()
+{
+  return array(
+    'https://a.autom3u.com/playlist/country/cn.m3u',
+    'https://a.autom3u.com/playlist/country/cn.m3u?download=1',
+  );
+}
+
+/* 备用源候选地址（vbskycn/iptv，repo 多线路，谁连通用谁） */
+function _duyIptvBackupCandidates()
 {
   $path = 'vbskycn/iptv@master/tv/iptv4.m3u';
   return array(
@@ -817,32 +1024,71 @@ function _duyIptvCandidates()
   );
 }
 
-/* 缓存文件：优先站点 usr/uploads，没权限就退回系统临时目录
-   文件名带源标识，换源后不会读到上一套源的旧内容 */
-function _duyIptvCacheFile()
+/* 内置央视源：autom3u 频道目录里 CCTV 各台的源，离线验活后随主题发布
+   （每条都实测能取到切片才算留下，最多 3 条；CCTV17 在源站已无可用地址，暂缺） */
+function _duyIptvCctvRaw()
 {
+  static $raw = NULL;
+  if ($raw !== NULL) return $raw;
+
+  $list = array(
+    'CCTV1' => array('http://120.40.39.246:352/newlive/live/hls/1/live.m3u8', 'http://183.11.239.36:808/hls/19/index.m3u8', 'http://120.198.95.220:9901/tsfile/live/1015_1.m3u8?key=txiptv&playlive=1&down=1'),
+    'CCTV2' => array('http://112.123.243.37:50085/tsfile/live/0002_1.m3u8?key=txiptv&playlive=0&authid=0', 'http://183.11.239.36:808/hls/20/index.m3u8', 'http://120.198.95.220:9901/tsfile/live/1016_1.m3u8?key=txiptv&playlive=1&down=1'),
+    'CCTV3' => array('http://112.46.85.60:8009/hls/3/index.m3u8', 'http://112.123.243.37:50085/tsfile/live/0003_1.m3u8?key=txiptv&playlive=0&authid=0', 'https://piccpndali.v.myalicdn.com/audio/cctv3_2.m3u8'),
+    'CCTV4' => array('http://112.46.85.60:8009/hls/4/index.m3u8', 'http://www.cdnstv.com:6398/hls/4/index.m3u8', 'http://120.198.95.220:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&down=1'),
+    'CCTV5' => array('http://120.76.248.139/live/bfgd/4200000246.m3u8', 'http://112.46.85.60:8009/hls/503/index.m3u8'),
+    'CCTV5+' => array('http://223.78.65.165:9901/tsfile/live/0006_1.m3u8?key=txiptv&playlive=1&authid=0', 'http://cssbyd.imwork.net:8082/hls/6/index.m3u8', 'http://183.129.255.66:8480/hls/6/index.m3u8'),
+    'CCTV6' => array('http://61.136.172.236:9901/tsfile/live/0006_1.m3u8', 'http://183.11.239.36:808/hls/94/index.m3u8'),
+    'CCTV7' => array('http://112.46.85.60:8009/hls/504/index.m3u8', 'http://120.198.95.220:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&down=1', 'http://183.11.239.36:808/hls/25/index.m3u8'),
+    'CCTV8' => array('http://112.46.85.60:8009/hls/8/index.m3u8', 'http://112.123.243.37:50085/tsfile/live/0009_1.m3u8?key=txiptv&playlive=0&authid=0', 'http://124.165.251.82:85/tsfile/live/0008_1.m3u8?key=txiptv&playlive=1&authid=0'),
+    'CCTV9' => array('http://112.46.85.60:8009/hls/509/index.m3u8', 'http://112.123.243.37:50085/tsfile/live/0010_1.m3u8?key=txiptv&playlive=0&authid=0', 'http://113.25.252.226:9901/tsfile/live/1013_1.m3u8?key=txiptv&playlive=1&authid=0'),
+    'CCTV10' => array('https://cdn4.skygo.mn/live/disk1/CCTV-10/HLSv3-FTA/CCTV-10.m3u8'),
+    'CCTV11' => array('http://112.123.243.37:50085/tsfile/live/0012_1.m3u8?key=txiptv&playlive=0&authid=0', 'http://183.11.239.36:808/hls/29/index.m3u8', 'http://61.136.172.236:9901/tsfile/live/0011_1.m3u8'),
+    'CCTV12' => array('http://112.46.85.60:8009/hls/507/index.m3u8', 'http://112.123.243.37:50085/tsfile/live/0013_1.m3u8?key=txiptv&playlive=0&authid=0', 'http://183.11.239.36:808/hls/30/index.m3u8'),
+    'CCTV13' => array('http://112.123.243.37:50085/tsfile/live/0014_1.m3u8?key=txiptv&playlive=0&authid=0', 'http://ali-m-l.cztv.com/channels/lantian/channel21/1080p.m3u8', 'http://183.11.239.36:808/hls/31/index.m3u8'),
+    'CCTV14' => array('https://event.pull.hebtv.com/jishi/cp2.m3u8', 'http://61.136.172.236:9901/tsfile/live/0014_1.m3u8?key=txiptv&playlive=1&authid=0', 'http://112.123.243.37:50085/tsfile/live/0015_1.m3u8?key=txiptv&playlive=0&authid=0'),
+    'CCTV15' => array('http://222.134.245.16:9901/tsfile/live/0015_1.m3u8', 'http://112.123.243.37:50085/tsfile/live/0016_1.m3u8?key=txiptv&playlive=0&authid=0', 'http://63.141.224.162:82/live/cctv15md.m3u8?jsbt=1798252216&jsbk=47424d7396e6450e643c81b66a921433&from=zbdq5'),
+    'CCTV16' => array('http://gmxw.7766.org:808/hls/169/index.m3u8', 'http://221.226.51.220:50081/newlive/live/hls/1/live.m3u8', 'https://piccpndali.v.myalicdn.com/audio/cctv16_2.m3u8'),
+  );
+
+  $lines = array('#EXTM3U');
+  foreach ($list as $name => $urls) {
+    foreach ($urls as $url) {
+      $lines[] = '#EXTINF:-1 tvg-name="' . $name . '" group-title="央视频道", ' . $name;
+      $lines[] = $url;
+    }
+  }
+  return $raw = implode("\n", $lines) . "\n";
+}
+
+/* 缓存文件：优先站点 usr/uploads，没权限就退回系统临时目录
+   主源（autom3u）、备用源（vbskycn）各一个文件，文件名带源标识
+   换源之后不会读到上一套源的旧内容 */
+function _duyIptvCacheFile($kind = 'main')
+{
+  $name = ($kind === 'backup') ? 'duy_iptv_vb.m3u8' : 'duy_iptv_a3u.m3u8';
   $dirs = array(
     __TYPECHO_ROOT_DIR__ . '/usr/uploads',
     sys_get_temp_dir(),
   );
   foreach ($dirs as $dir) {
     if (!is_dir($dir)) continue;
-    $file = rtrim($dir, '/\\') . '/duy_iptv_vbsky.m3u8';
+    $file = rtrim($dir, '/\\') . '/' . $name;
     if (is_file($file) || is_writable($dir)) return $file;
   }
   return '';
 }
 
-/* 回源下载：按候选地址依次试，返回 m3u 原文；全失败返回空串 */
-function _duyIptvDownload()
+/* 按候选地址依次试，返回第一个能用的 m3u 原文；全失败返回空串 */
+function _duyIptvFetch($urls, $timeout = 8)
 {
-  foreach (_duyIptvCandidates() as $url) {
+  foreach ((array) $urls as $url) {
     $body = '';
     if (function_exists('curl_init')) {
       $ch = curl_init($url);
       curl_setopt_array($ch, array(
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 8,
+        CURLOPT_TIMEOUT => $timeout,
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_SSL_VERIFYPEER => false,
@@ -852,10 +1098,11 @@ function _duyIptvDownload()
       $body = (string) curl_exec($ch);
       $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
       curl_close($ch);
-      if ($code !== 200) $body = '';
+      /* 只收完整包：备用源经常发到一半就超时，半截内容直接丢掉 */
+      if ($code !== 200 || strpos($body, '#EXTINF') === false) $body = '';
     } elseif (ini_get('allow_url_fopen')) {
       $ctx = stream_context_create(array(
-        'http' => array('timeout' => 8, 'header' => "User-Agent: Duoyuan-Theme\r\n"),
+        'http' => array('timeout' => $timeout, 'header' => "User-Agent: Duoyuan-Theme\r\n"),
         'ssl' => array('verify_peer' => false, 'verify_peer_name' => false),
       ));
       $tmp = @file_get_contents($url, false, $ctx);
@@ -864,6 +1111,42 @@ function _duyIptvDownload()
     if (strpos($body, '#EXTM3U') !== false) return $body;
   }
   return '';
+}
+
+/* 主源：回源下载（autom3u 慢，给足 12 秒；缓存由 _duyIptvRaw 写） */
+function _duyIptvDownload()
+{
+  return _duyIptvFetch(_duyIptvCandidates(), 12);
+}
+
+/* 备用源后台补一次（响应结束后执行，超时给足 12 秒） */
+function _duyIptvBackupRefresh()
+{
+  if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request();
+  $body = _duyIptvFetch(_duyIptvBackupCandidates(), 12);
+  if ($body === '') return;
+  $cache = _duyIptvCacheFile('backup');
+  if ($cache !== '') @file_put_contents($cache, $body);
+}
+
+/* 备用源原文：12 小时 TTL。vbskycn 一般 1~2 秒就回，缺缓存时同步取一次也没压力；
+   取不到就先用旧的，不抛错 */
+function _duyIptvBackupRaw($ttl = 43200)
+{
+  $cache = _duyIptvCacheFile('backup');
+  $cached = ($cache !== '' && is_file($cache)) ? (string) @file_get_contents($cache) : '';
+  $time = ($cached !== '') ? (int) filemtime($cache) : 0;
+  if ($cached !== '' && (time() - $time) < $ttl) return $cached;
+
+  if (function_exists('fastcgi_finish_request')) {
+    register_shutdown_function('_duyIptvBackupRefresh');
+    return $cached; /* 有旧的先用旧的；连旧的都没有就先空着，下次访问补上 */
+  }
+
+  /* 没有 fastcgi_finish_request（CLI / CGI）才同步取一次 */
+  $body = _duyIptvFetch(_duyIptvBackupCandidates(), 12);
+  if ($body !== '' && $cache !== '') @file_put_contents($cache, $body);
+  return ($body !== '') ? $body : $cached;
 }
 
 /* 页面响应结束后再去回源，别让访客替我们等 */
@@ -876,8 +1159,10 @@ function _duyIptvBackgroundRefresh()
   if ($cache !== '') @file_put_contents($cache, $body);
 }
 
-/* 取一份 m3u 原文：返回 array('raw', 'time', 'stale')；拿不到就 raw 为空串 */
-function _duyIptvRaw($ttl = 43200)
+/* 取一份 m3u 原文：返回 array('raw', 'time', 'stale')；拿不到就 raw 为空串
+   主源 autom3u 慢（5~9 秒）还会限速，过期或缺失一律丢给响应结束之后补，
+   页面这次直接用旧缓存或内置央视源，绝不替访客等 */
+function _duyIptvRaw($ttl = 21600)
 {
   $cache = _duyIptvCacheFile();
   $hasCache = ($cache !== '' && is_file($cache));
@@ -888,12 +1173,13 @@ function _duyIptvRaw($ttl = 43200)
     return array('raw' => $cached, 'time' => $time, 'stale' => false);
   }
 
-  /* 旧缓存还没过期太久：先把旧内容发出去，响应结束后再后台刷新 */
-  if ($cached !== '' && function_exists('fastcgi_finish_request')) {
+  /* 有 fastcgi_finish_request：先结束后台补，这次页面不阻塞 */
+  if (function_exists('fastcgi_finish_request')) {
     register_shutdown_function('_duyIptvBackgroundRefresh');
     return array('raw' => $cached, 'time' => $time, 'stale' => true);
   }
 
+  /* CLI / CGI 才同步取一次 */
   $body = _duyIptvDownload();
   if ($body !== '') {
     if ($cache !== '') @file_put_contents($cache, $body);
@@ -917,18 +1203,20 @@ function _duyIptvGroupName($group)
     '央视' => '/央视|cctv/i',
     '卫视' => '/卫视|satellite/i',
     '港澳台' => '/港澳|香港|台湾|澳門|澳门/i',
-    '地方' => '/地方|城市|本地/i',
-    '电影' => '/电影|影视|影院/i',
-    '纪录' => '/纪录|记录|纪实/i',
-    '少儿' => '/儿童|少儿|卡通|动漫/i',
+    '地方' => '/地方|城市|本地|local|regional/i',
+    '电影' => '/电影|影视|影院|movie|film|cinema/i',
+    '纪录' => '/纪录|记录|纪实|documentary/i',
+    '少儿' => '/儿童|少儿|卡通|动漫|kid|cartoon/i',
     '春晚' => '/春晚/i',
-    '音乐' => '/音乐/i',
-    '体育' => '/体育|赛事/i',
-    '新闻' => '/新闻|资讯/i',
+    '音乐' => '/音乐|music/i',
+    '体育' => '/体育|赛事|sport/i',
+    '新闻' => '/新闻|资讯|news/i',
+    '生活' => '/生活|lifestyle|life/i',
+    '旅游' => '/旅游|travel|tour/i',
     '解说' => '/解说/i',
     '数字' => '/数字/i',
-    '教育' => '/教育|科教/i',
-    '国际' => '/国际|海外/i',
+    '教育' => '/教育|科教|education/i',
+    '国际' => '/国际|海外|international/i',
   );
   foreach ($map as $short => $rex) {
     if (preg_match($rex, $group)) return $short;
@@ -944,7 +1232,8 @@ function _duyIptvGroupOrder()
   return array(
     '央视' => 1, '卫视' => 2, '港澳台' => 3, '地方' => 4, '电影' => 5, '纪录' => 6,
     '少儿' => 7, '春晚' => 8, '音乐' => 9, '体育' => 10, '新闻' => 11,
-    '解说' => 12, '数字' => 13, '教育' => 14, '国际' => 15, '其他' => 99,
+    '解说' => 12, '数字' => 13, '教育' => 14, '国际' => 15, '生活' => 16, '旅游' => 17,
+    '其他' => 99,
   );
 }
 
@@ -1028,7 +1317,7 @@ function _duyIptvParse($raw)
       if ($a['time'] === $b['time']) return 0;
       return $a['time'] < $b['time'] ? -1 : 1;
     });
-    $ch['lines'] = array_slice($ch['lines'], 0, 3);
+    $ch['lines'] = array_slice($ch['lines'], 0, 4);
     $ch['urls'] = array();
     foreach ($ch['lines'] as $one) $ch['urls'][] = $one['url'];
     unset($ch['lines']);
@@ -1085,7 +1374,10 @@ function _duyIptvChannels()
   if ($cache !== NULL) return $cache;
 
   $raw = _duyIptvRaw();
-  $channels = _duyIptvParse($raw['raw']);
+  /* 合并顺序：内置央视源 → 主源 autom3u → 备用源 vbskycn。
+     同名频道线路天然是「主源优先」，备用源只补主源缺的频道和第三条线路 */
+  $backupRaw = _duyIptvBackupRaw();
+  $channels = _duyIptvParse(_duyIptvCctvRaw() . "\n" . $raw['raw'] . "\n" . $backupRaw);
 
   $groups = array();
   foreach ($channels as $ch) {
