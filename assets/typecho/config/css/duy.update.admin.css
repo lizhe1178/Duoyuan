@@ -100,14 +100,15 @@
   color: #409eff;
 }
 
+/* 已是最新 = 绿；有新版本 = 红 */
 .duy-update__badge.is-ok {
-  background: #f0f9eb;
-  color: #4e8a2a;
+  background: #ecf8ec;
+  color: #2f9e44;
 }
 
 .duy-update__badge.is-new {
-  background: #fdf6ec;
-  color: #b88230;
+  background: #fdecec;
+  color: #d92d20;
 }
 
 .duy-update__badge.is-err {

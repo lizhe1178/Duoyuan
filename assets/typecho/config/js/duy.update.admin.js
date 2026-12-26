@@ -8,7 +8,7 @@
  * 行为：
  *   - 进后台静默调一次 update_check，后端会去 GitHub 仓库 main 分支的 index.php 读 @version
  *     （raw.githubusercontent.com → jsdelivr 各节点依次尝试，结果缓存 10 分钟）；
- *   - 有新版本 → 徽章「仓库已到 vX」；已最新 → 徽章「已是最新 vX」；
+ *   - 有新版本 → 徽章「有新版本 vX」（红色）；已最新 → 徽章「已是最新版本」（绿色）；
  *   - 点版本号：照常在新窗口打开仓库（a 标签默认行为），同时弹出「手动覆盖说明」对话框；
  *   - 没有「立即升级」按钮，也没有自动下载覆盖：升级由用户下载 zip 手动完成。
  *
@@ -99,10 +99,10 @@ document.addEventListener('DOMContentLoaded', function () {
       }
       current = res.current || current;
       if (res.needUpdate) {
-        setBadge('仓库已到 v' + res.latest, 'new');
+        setBadge('有新版本 v' + res.latest, 'new');
         setHint('仓库已经是 v' + res.latest + '，本地还停在 v' + current + '：点上面的版本号去仓库下载，按弹窗里的位置和备份说明覆盖。', true);
       } else {
-        setBadge('已是最新 v' + current, 'ok');
+        setBadge('已是最新版本', 'ok');
         setHint('点击上面的版本号：打开仓库下载 zip，同时弹出手动覆盖说明');
       }
     }).catch(function () {

@@ -52,7 +52,6 @@ function themeConfig($form)
             <div class="duy-update__sub">
               当前版本
               <a class="duy-update__ver" id="duy-update-ver" href="<?php echo htmlspecialchars(_duyUpdateRepoUrl(), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">v<?php echo _getVersion(); ?></a>
-              · 版本号与仓库同步
               <span class="duy-update__badge" id="duy-update-badge">未检查</span>
             </div>
             <div class="duy-update__hint" id="duy-update-hint">点击上面的版本号：打开仓库下载 zip，同时弹出手动覆盖说明</div>
