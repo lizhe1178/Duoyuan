@@ -22,33 +22,7 @@
     <?php endif; ?>
   </section>
   <?php
-  /* 侧边栏「失恋计时」卡片：贴在博主卡下面。
-     后台「侧栏设置」里开关控制显隐，三张图地址 / 起始时间 / 文字前缀都在那一页直接填。 */
-  if ($this->options->JDY_LoveTimer_Status !== 'off') {
-    echo _duyLoveTimerRender(
-      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Left'),
-      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Mid'),
-      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Right'),
-      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Start'),
-      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Text')
-    );
-  }
-  ?>
-  <?php if ($this->options->JAside_Timelife_Status === 'on') : ?>
-    <section class="joe_aside__item timelife">
-      <div class="joe_aside__item-title">
-        <svg class="icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="18" height="18">
-          <path d="M864.801 895.471h-33.56v-96.859c0-126.081-73.017-235.093-179.062-287.102 106.046-52.01 179.062-161.022 179.062-287.102v-96.859h33.56c17.301 0 31.325-14.327 31.325-32 0-17.673-14.024-32-31.325-32H159.018c-17.3 0-31.325 14.327-31.325 32 0 17.673 14.025 32 31.325 32h33.02v96.859c0 126.08 73.016 235.092 179.061 287.102-106.046 52.009-179.062 161.02-179.062 287.101v96.859h-33.02c-17.3 0-31.325 14.326-31.325 32s14.025 32 31.325 32H864.8c17.301 0 31.325-14.326 31.325-32s-14.023-31.999-31.324-31.999zM256.05 222.427v-94.878h513.046v94.878c0 141.674-114.85 256.522-256.523 256.522-141.674 0-256.523-114.848-256.523-256.522zm513.046 673.044H256.05v-94.879c0-141.674 114.849-256.521 256.523-256.521 141.673 0 256.523 114.848 256.523 256.521v94.879z" />
-          <path d="M544.141 384c0-17.69-14.341-32.031-32.031-32.031-71.694 0-127.854-56.161-127.854-127.855 0-17.69-14.341-32.032-32.031-32.032s-32.032 14.341-32.032 32.032c0 107.617 84.3 191.918 191.917 191.918 17.69 0 32.031-14.342 32.031-32.032z" />
-        </svg>
-        <span class="text">人生倒计时</span>
-        <span class="line"></span>
-      </div>
-      <div class="joe_aside__item-contain"></div>
-    </section>
-  <?php endif; ?>
-  <?php
-  /* 侧边栏仓库卡片：地址留空则不输出 */
+  /* 侧边栏仓库卡片：地址留空则不输出（排在博主卡正下方） */
   $repoParsed = $this->options->JDY_RepoUrl ? _duyRepoParse($this->options->JDY_RepoUrl) : NULL;
   if ($repoParsed) :
     $repoApi = _duyRepoFetch($repoParsed);
@@ -113,6 +87,32 @@
           <span class="item duy-repo__host"><?php echo $repoIsGitee ? 'Gitee' : 'GitHub'; ?></span>
         </div>
       </a>
+    </section>
+  <?php endif; ?>
+  <?php
+  /* 侧边栏「失恋计时」卡片：排在博主卡的正下方（仓库卡片之后）。
+     后台「侧栏设置」里开关控制显隐，三张图地址 / 起始时间 / 文字前缀都在那一页直接填。 */
+  if ($this->options->JDY_LoveTimer_Status !== 'off') {
+    echo _duyLoveTimerRender(
+      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Left'),
+      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Mid'),
+      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Right'),
+      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Start'),
+      _duyLoveTimerValue($this->options, 'JDY_LoveTimer_Text')
+    );
+  }
+  ?>
+  <?php if ($this->options->JAside_Timelife_Status === 'on') : ?>
+    <section class="joe_aside__item timelife">
+      <div class="joe_aside__item-title">
+        <svg class="icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="18" height="18">
+          <path d="M864.801 895.471h-33.56v-96.859c0-126.081-73.017-235.093-179.062-287.102 106.046-52.01 179.062-161.022 179.062-287.102v-96.859h33.56c17.301 0 31.325-14.327 31.325-32 0-17.673-14.024-32-31.325-32H159.018c-17.3 0-31.325 14.327-31.325 32 0 17.673 14.025 32 31.325 32h33.02v96.859c0 126.08 73.016 235.092 179.061 287.102-106.046 52.009-179.062 161.02-179.062 287.101v96.859h-33.02c-17.3 0-31.325 14.326-31.325 32s14.025 32 31.325 32H864.8c17.301 0 31.325-14.326 31.325-32s-14.023-31.999-31.324-31.999zM256.05 222.427v-94.878h513.046v94.878c0 141.674-114.85 256.522-256.523 256.522-141.674 0-256.523-114.848-256.523-256.522zm513.046 673.044H256.05v-94.879c0-141.674 114.849-256.521 256.523-256.521 141.673 0 256.523 114.848 256.523 256.521v94.879z" />
+          <path d="M544.141 384c0-17.69-14.341-32.031-32.031-32.031-71.694 0-127.854-56.161-127.854-127.855 0-17.69-14.341-32.032-32.031-32.032s-32.032 14.341-32.032 32.032c0 107.617 84.3 191.918 191.917 191.918 17.69 0 32.031-14.342 32.031-32.032z" />
+        </svg>
+        <span class="text">人生倒计时</span>
+        <span class="line"></span>
+      </div>
+      <div class="joe_aside__item-contain"></div>
     </section>
   <?php endif; ?>
   <?php if ($this->options->JCustomAside) : ?>
