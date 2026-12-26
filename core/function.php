@@ -22,7 +22,7 @@ function _getVersion()
 {
   static $cache = null;
   if (null !== $cache) return $cache;
-  $cache = '1.3.6';
+  $cache = '1.3.7';
   $file = dirname(__DIR__) . '/index.php';
   if (is_file($file)) {
     $head = (string) @file_get_contents($file, false, null, 0, 1200);
@@ -995,10 +995,10 @@ function _duyHlsProxy()
    电视台 · 直播源（主源 autom3u.com + 备用源 vbskycn/iptv）
 
    - 频道全部来自公开源，页面正文不用再填任何播放地址
-   - 主源：autom3u.com 的中国订阅 cn.m3u，缓存 usr/uploads/duy_iptv_main.m3u8（6 小时）
+   - 主源：autom3u.com 的中国订阅 cn.m3u，缓存 usr/uploads/duy_iptv_a3u.m3u8（每小时自动取一次）
    - 央视补齐：autom3u 的频道目录页（/zh/channels）里的 CCTV 源离线抓好、验活后内置在主题里，
      见 _duyIptvCctvRaw()，跟着版本发布，不额外联网、不依赖任何第三方仓库
-   - 备用源：vbskycn/iptv 的 tv/iptv4.m3u（频道最多，补地方台/卫视），缓存 usr/uploads/duy_iptv_backup.m3u8（12 小时）
+   - 备用源：vbskycn/iptv 的 tv/iptv4.m3u（频道最多，补地方台/卫视），缓存 usr/uploads/duy_iptv_vb.m3u8（12 小时）
    - 合并顺序：央视内置 → autom3u → vbskycn；同一直播频道最多留 4 条线路，主源优先，备用源补在前面几条都不通的时候
    - 主源慢、限速、抓不到都不影响页面：有旧缓存先发旧的，回源丢到响应结束之后
    -------------------------------------------------- */
@@ -1160,9 +1160,9 @@ function _duyIptvBackgroundRefresh()
 }
 
 /* 取一份 m3u 原文：返回 array('raw', 'time', 'stale')；拿不到就 raw 为空串
-   主源 autom3u 慢（5~9 秒）还会限速，过期或缺失一律丢给响应结束之后补，
+   主源 autom3u 慢（5~9 秒）还会限速，每小时过期后一律丢给响应结束之后补，
    页面这次直接用旧缓存或内置央视源，绝不替访客等 */
-function _duyIptvRaw($ttl = 21600)
+function _duyIptvRaw($ttl = 3600)
 {
   $cache = _duyIptvCacheFile();
   $hasCache = ($cache !== '' && is_file($cache));
