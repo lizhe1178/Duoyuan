@@ -302,19 +302,26 @@ foreach ($tvTabs as $tvGkey => $tvG) {
     }
 
     /* 右：频道栏 */
+    /* 高度必须写死：height:auto + flex:1 的列表会被压成 0 高（之前点「地方」就滚不动、页签被顶掉的根因） */
     .yspv__rail {
       background: var(--yspv-rail);
       border-radius: 4px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      height: auto;
+      height: min(76vh, 720px);
+      min-height: 260px;
       max-height: min(76vh, 720px);
     }
 
+    /* 页签条固定在频道栏顶部：频道列表再长也不会把「央视/卫视/地方」顶走或盖住 */
     .yspv__tabs {
       display: flex;
       align-items: stretch;
+      flex: 0 0 auto;
+      position: sticky;
+      top: 0;
+      z-index: 3;
       overflow-x: auto;
       background: #101013;
       border-bottom: 1px solid var(--yspv-line);
@@ -358,10 +365,13 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       background: var(--yspv-hot);
     }
 
+    /* 关键：flex 子项默认 min-height:auto，列表不会被压缩，会顶出 rail 的 max-height 并裁掉，
+       顺手就变成「滚不动、页签被频道盖住」。必须 min-height:0 + flex:1 1 0 才能内部滚动 */
     .yspv__list {
       overflow-y: auto;
       overscroll-behavior: contain;
-      flex: 1;
+      flex: 1 1 0;
+      min-height: 0;
     }
 
     .yspv__list::-webkit-scrollbar {
@@ -490,6 +500,8 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       }
 
       .yspv__rail {
+        height: 46vh;
+        min-height: 220px;
         max-height: 46vh;
       }
     }
@@ -654,29 +666,104 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       var curVideo = null;
       var watchTimer = null;
 
-      /* 浏览器只放静音自动播放：先静音起播，点一下再开声 */
+      /* 声音默认开：点台/换台本身就是用户手势，浏览器允许带声播放；
+         只有「刚进页面就自动起播」这种没有手势的场景会被拦，先静音播起来，
+         随后任意一次点击 / 播放开始都会自动再解除静音，实在不行还有右下角按钮兜底 */
+      var soundOn = true;      /* 用户要声音 */
+      var unmuteTries = 0;
+
       function syncSound() {
         if (!soundBtn) return;
         if (curVideo && curVideo.muted && !curVideo.paused) soundBtn.removeAttribute('hidden');
         else soundBtn.setAttribute('hidden', '');
       }
 
+      function rememberSound(on) {
+        try { localStorage.setItem('duyTvMuted', on ? '0' : '1'); } catch (e) {}
+      }
+
+      function tryUnmute(v) {
+        v = v || curVideo;
+        if (!v || !soundOn || unmuteTries > 6) return;
+        if (!v.muted) { syncSound(); return; }
+        /* 没有用户手势就硬解静音，Chrome 会直接「Unmuting failed and the element was paused」，
+           画面反而被暂停，所以必须先确认页面拿到过真实交互 */
+        if (!hasGesture()) return;
+        unmuteTries++;
+        v.muted = false;
+        v.volume = 1;
+        var p = v.play();
+        if (p && p.catch) {
+          p.catch(function () {
+            if (v) {
+              v.muted = true;
+              var p2 = v.play();
+              if (p2 && p2.catch) p2.catch(function () {});
+            }
+            syncSound();
+          });
+        }
+        syncSound();
+      }
+
+      function hasGesture() {
+        try {
+          if (navigator.userActivation) return !!navigator.userActivation.hasBeenActive;
+        } catch (e) {}
+        return false;
+      }
+
       function unmute() {
         if (!curVideo) return;
+        soundOn = true;
+        rememberSound(true);
+        unmuteTries = 0;
         curVideo.muted = false;
+        curVideo.volume = 1;
         var p = curVideo.play();
         if (p && p.catch) p.catch(function () {});
         syncSound();
       }
 
+      /* 页面上任何一次真实点击 / 按键（点台、点页签、点工具条）都顺手把声音放出来 */
+      document.addEventListener('pointerup', function () { tryUnmute(curVideo); }, true);
+      document.addEventListener('keydown', function () { tryUnmute(curVideo); }, true);
+
+      /* 静音先保证有画面：Chrome 的自动播放策略会拦掉没手势的带声起播，
+         所以用「起播静音 + 一有手势立刻开声」的组合 */
+      function kickPlay(v) {
+        var tries = 0;
+        var tick = function () {
+          if (!v || !v.isConnected || tries > 14) return;
+          tries++;
+          if (!v.paused) return;
+          var p = v.play();
+          if (p && p.catch) {
+            p.catch(function () {
+              v.muted = true;
+              var p2 = v.play();
+              if (p2 && p2.catch) p2.catch(function () {});
+            });
+          }
+          setTimeout(tick, 900);
+        };
+        setTimeout(tick, 600);
+      }
+
       function bindSound(v) {
         curVideo = v;
-        v.muted = true;
+        v.volume = 1;
+        /* 点台是在手势里调进来的，可以直接带声起播；首屏自动起播没有手势，只能静音 */
+        v.muted = !hasGesture();
         v.addEventListener('volumechange', syncSound);
-        v.addEventListener('playing', syncSound);
         v.addEventListener('pause', syncSound);
+        v.addEventListener('playing', function () {
+          if (v.muted && hasGesture()) tryUnmute(v);
+          syncSound();
+        });
         var p = v.play();
         if (p && p.catch) p.catch(function () {});
+        kickPlay(v);
         syncSound();
       }
 
@@ -772,6 +859,7 @@ foreach ($tvTabs as $tvGkey => $tvG) {
             mv.src = playUrl; mv.controls = true; mv.autoplay = true; mv.playsInline = true;
             mv.onerror = tryNext;
             frame.appendChild(mv);
+            bindSound(mv);
           } else {
             var f = document.createElement('iframe');
             f.src = playUrl;
@@ -786,7 +874,8 @@ foreach ($tvTabs as $tvGkey => $tvG) {
         var v = document.createElement('video');
         v.controls = true;
         v.autoplay = true;
-        v.muted = true;
+        v.muted = false;
+        v.volume = 1;
         v.playsInline = true;
         v.setAttribute('webkit-playsinline', 'true');
         v.setAttribute('x5-playsinline', 'true');
