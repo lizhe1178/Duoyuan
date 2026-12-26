@@ -114,11 +114,12 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       border-radius: 0;
     }
 
+    /* 单列：页签 + 频道条在上，播放器在下 */
     .yspv__grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 300px;
-      gap: 18px;
-      align-items: start;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: stretch;
       max-width: 1600px;
       margin: 0 auto;
     }
@@ -302,26 +303,19 @@ foreach ($tvTabs as $tvGkey => $tvG) {
     }
 
     /* 右：频道栏 */
-    /* 高度必须写死：height:auto + flex:1 的列表会被压成 0 高（之前点「地方」就滚不动、页签被顶掉的根因） */
+    /* 频道区（页签 + 频道条）：整块在播放器正上方，横向滚动，不占竖向空间 */
     .yspv__rail {
       background: var(--yspv-rail);
       border-radius: 4px;
       overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      height: min(76vh, 720px);
-      min-height: 260px;
-      max-height: min(76vh, 720px);
+      display: block;
+      width: 100%;
     }
 
-    /* 页签条固定在频道栏顶部：频道列表再长也不会把「央视/卫视/地方」顶走或盖住 */
     .yspv__tabs {
       display: flex;
       align-items: stretch;
       flex: 0 0 auto;
-      position: sticky;
-      top: 0;
-      z-index: 3;
       overflow-x: auto;
       background: #101013;
       border-bottom: 1px solid var(--yspv-line);
@@ -365,17 +359,22 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       background: var(--yspv-hot);
     }
 
-    /* 关键：flex 子项默认 min-height:auto，列表不会被压缩，会顶出 rail 的 max-height 并裁掉，
-       顺手就变成「滚不动、页签被频道盖住」。必须 min-height:0 + flex:1 1 0 才能内部滚动 */
+    /* 频道条：一行横排 chips，横向滑动；竖向不再滚动，所以不会有"滚不动 / 盖住页签"的问题 */
     .yspv__list {
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      flex: 1 1 0;
-      min-height: 0;
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: stretch;
+      gap: 8px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 10px;
+      scrollbar-width: thin;
+      scroll-behavior: smooth;
+      overscroll-behavior-x: contain;
     }
 
     .yspv__list::-webkit-scrollbar {
-      width: 6px;
+      height: 6px;
     }
 
     .yspv__list::-webkit-scrollbar-thumb {
@@ -387,26 +386,30 @@ foreach ($tvTabs as $tvGkey => $tvG) {
       appearance: none;
       display: flex;
       align-items: center;
-      gap: 10px;
-      width: 100%;
+      gap: 8px;
+      flex: 0 0 auto;
+      width: auto;
       text-align: left;
-      border: 0;
-      border-bottom: 1px solid var(--yspv-line);
-      background: transparent;
+      border: 1px solid var(--yspv-line);
+      border-radius: 3px;
+      background: var(--yspv-rail-2);
       color: var(--yspv-text);
-      font-size: 14px;
-      padding: 16px 18px;
+      font-size: 13px;
+      line-height: 1;
+      padding: 10px 12px;
       cursor: pointer;
-      transition: background .15s, color .15s;
+      transition: background .15s, color .15s, border-color .15s;
     }
 
     .yspv__ch:hover {
-      background: var(--yspv-rail-2);
+      background: #26262b;
+      border-color: #35353b;
       color: #fff;
     }
 
     .yspv__ch.is-active {
-      background: #26262b;
+      background: #2b2b31;
+      border-color: var(--yspv-hot);
       color: #fff;
     }
 
@@ -417,8 +420,8 @@ foreach ($tvTabs as $tvGkey => $tvG) {
     }
 
     .yspv__ch-name {
-      flex: 1;
-      min-width: 0;
+      flex: 0 1 auto;
+      max-width: 132px;
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
@@ -495,14 +498,13 @@ foreach ($tvTabs as $tvGkey => $tvG) {
         padding: 12px 10px 18px;
       }
 
-      .yspv__grid {
-        grid-template-columns: minmax(0, 1fr);
+      .yspv__ch {
+        font-size: 12px;
+        padding: 9px 10px;
       }
 
-      .yspv__rail {
-        height: 46vh;
-        min-height: 220px;
-        max-height: 46vh;
+      .yspv__ch-name {
+        max-width: 104px;
       }
     }
   </style>
@@ -516,32 +518,7 @@ foreach ($tvTabs as $tvGkey => $tvG) {
         <div class="yspv" data-cid="<?php echo $this->cid ?>" data-station="<?php echo htmlspecialchars($tvStation, ENT_QUOTES, 'UTF-8'); ?>">
 
           <div class="yspv__grid">
-            <!-- 画面 -->
-            <div class="yspv__left">
-              <div class="yspv__hd">
-                <span class="yspv__hd-live"><i></i>正在播放</span>
-                <span class="yspv__hd-name" id="duyTvNow">待机中</span>
-                <span class="yspv__hd-line" id="duyTvLine"></span>
-                <span class="yspv__hd-clock">时间：<b id="duyTvClock"><?php echo date('H:i:s'); ?></b></span>
-              </div>
-              <div class="yspv__stage">
-                <div class="yspv__frame" id="duyTvFrame">
-                  <div class="yspv__standby">
-                    <b>NO SIGNAL</b>
-                    <span>
-                      <?php if (empty($tvChannels)) : ?>
-                        直播源这次没取到，稍后刷新本页会自动重试。
-                      <?php else : ?>
-                        从右侧频道栏里选一个台开始收看
-                      <?php endif; ?>
-                    </span>
-                  </div>
-                </div>
-                <button type="button" class="yspv__sound" id="yspvSound" hidden>🔇 点击开声</button>
-              </div>
-            </div>
-
-            <!-- 频道栏 -->
+            <!-- 频道区：页签 + 频道条，整块在播放器正上方 -->
             <div class="yspv__rail">
               <div class="yspv__tabs" id="duyTvFilters">
                 <?php foreach ($tvTabs as $tvGkey => $tvG) : ?>
@@ -576,6 +553,31 @@ foreach ($tvTabs as $tvGkey => $tvG) {
                     </button>
                   <?php endforeach; ?>
                 <?php endif; ?>
+              </div>
+            </div>
+
+            <!-- 播放器（频道条下方） -->
+            <div class="yspv__left">
+              <div class="yspv__hd">
+                <span class="yspv__hd-live"><i></i>正在播放</span>
+                <span class="yspv__hd-name" id="duyTvNow">待机中</span>
+                <span class="yspv__hd-line" id="duyTvLine"></span>
+                <span class="yspv__hd-clock">时间：<b id="duyTvClock"><?php echo date('H:i:s'); ?></b></span>
+              </div>
+              <div class="yspv__stage">
+                <div class="yspv__frame" id="duyTvFrame">
+                  <div class="yspv__standby">
+                    <b>NO SIGNAL</b>
+                    <span>
+                      <?php if (empty($tvChannels)) : ?>
+                        直播源这次没取到，稍后刷新本页会自动重试。
+                      <?php else : ?>
+                        从上方频道条里选一个台开始收看
+                      <?php endif; ?>
+                    </span>
+                  </div>
+                </div>
+                <button type="button" class="yspv__sound" id="yspvSound" hidden>🔇 点击开声</button>
               </div>
             </div>
           </div>
@@ -932,7 +934,7 @@ foreach ($tvTabs as $tvGkey => $tvG) {
           if (hit) items[i].removeAttribute('hidden');
           else items[i].setAttribute('hidden', '');
         }
-        list.scrollTop = 0;
+        list.scrollLeft = 0;
       }
 
       if (filters) {
