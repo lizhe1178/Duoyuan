@@ -541,6 +541,32 @@ function themeConfig($form)
   $JAside_Timelife_Status->setAttribute('class', 'joe_content joe_aside');
   $form->addInput($JAside_Timelife_Status->multiMode());
   /* --------------------------------------- */
+  $JDY_LoveTimer_Status = new Typecho_Widget_Helper_Form_Element_Select(
+    'JDY_LoveTimer_Status',
+    array(
+      'on' => '显示（默认）',
+      'off' => '关闭'
+    ),
+    'on',
+    '是否显示「失恋计时」模块 - PC',
+    '介绍：博主卡下面的三张头像 + 计时卡片 <br />
+         默认显示；选「关闭」即整块不输出'
+  );
+  $JDY_LoveTimer_Status->setAttribute('class', 'joe_content joe_aside');
+  $form->addInput($JDY_LoveTimer_Status->multiMode());
+  /* --------------------------------------- */
+  $JDY_LoveTimer_Code = new Typecho_Widget_Helper_Form_Element_Textarea(
+    'JDY_LoveTimer_Code',
+    NULL,
+    _duyLoveTimerDefault(),
+    '失恋计时模块代码 - PC',
+    '介绍：这里就是上面那个卡片的源码，图片地址、文案、样式都能直接改 <br />
+         起始时间改这一行：data-start="2021-06-15 18:31:00"（年-月-日 时:分:秒）<br />
+         留空则使用主题内置的默认代码（内容与初始状态一致）'
+  );
+  $JDY_LoveTimer_Code->setAttribute('class', 'joe_content joe_aside');
+  $form->addInput($JDY_LoveTimer_Code);
+  /* --------------------------------------- */
   $JAside_Hot_Num = new Typecho_Widget_Helper_Form_Element_Select(
     'JAside_Hot_Num',
     array(

@@ -21,6 +21,17 @@
       <ul class="list"><?php _getAsideAuthorNav() ?></ul>
     <?php endif; ?>
   </section>
+  <?php
+  /* 侧边栏「失恋计时」卡片：贴在博主卡下面。
+     后台「侧栏设置 → 是否显示失恋计时模块」可关；「失恋计时模块代码」留空则用内置默认代码。 */
+  if ($this->options->JDY_LoveTimer_Status !== 'off') :
+    $loveTimerCode = trim((string) $this->options->JDY_LoveTimer_Code);
+    if ($loveTimerCode === '') {
+      $loveTimerCode = _duyLoveTimerDefault();
+    }
+    echo $loveTimerCode;
+  endif;
+  ?>
   <?php if ($this->options->JAside_Timelife_Status === 'on') : ?>
     <section class="joe_aside__item timelife">
       <div class="joe_aside__item-title">

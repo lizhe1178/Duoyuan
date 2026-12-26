@@ -890,3 +890,59 @@ HTML;
   echo $html;
   exit;
 }
+
+/* 侧边栏「失恋计时」卡片的内置默认代码。
+   后台「侧栏设置 → 失恋计时模块代码」留空时用这一段；
+   要换头像/中间图、改起始时间或文案，直接在后台那一栏里改，不用动主题文件。
+   起始时间写成 Date.UTC(年, 月-1, 日, 时, 分, 秒)，北京时间按字面填即可。 */
+function _duyLoveTimerDefault()
+{
+  return <<<'HTML'
+<div class="joe_aside__item hot" style="text-align: center; color:#888; font-size: 15px; padding:10px;">
+  <div style="width: 220px; margin: 0 auto;">
+    <img src="https://www.xs2012.cn/img/ncxx1178.jpg" alt="love" style="width: 60px; border-radius: 50%;">
+    <img src="https://www.xs2012.cn/img/ncxx1178.gif" alt="love" style="width: 60px; border-radius: 50%;">
+    <img src="https://www.xs2012.cn/img/ncxx1178.jpg" alt="love" style="width: 60px; border-radius: 50%;">
+  </div>
+  <p class="duy-love-timer" data-start="2021-06-15 18:31:00"></p>
+</div>
+<script>
+  (function () {
+    /* 同一个页面可能有多个实例，按元素找、不靠固定 id，避免重复 id 抢更新 */
+    var boxes = document.querySelectorAll('.duy-love-timer[data-start]');
+    if (!boxes.length) return;
+    /* 把 "2021-06-15 18:31:00" 解析成时间戳（按访问者本地时区，和原版 Date.UTC 写法等价） */
+    function parseStart(str) {
+      var m = String(str).match(/(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/);
+      if (!m) return null;
+      return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime();
+    }
+    var started = [];
+    for (var i = 0; i < boxes.length; i++) {
+      var t = parseStart(boxes[i].getAttribute('data-start'));
+      if (t !== null) started.push({ el: boxes[i], t1: t });
+    }
+    if (!started.length) return;
+
+    var seconds = 1000, minutes = seconds * 60, hours = minutes * 60, days = hours * 24, years = days * 365;
+    function tick() {
+      var now = Date.now();
+      for (var i = 0; i < started.length; i++) {
+        var diff = Math.max(0, now - started[i].t1);
+        var y = Math.floor(diff / years);
+        var d = Math.floor(diff / days) - y * 365;
+        var rest = diff - (y * 365 + d) * days;
+        var h = Math.floor(rest / hours);
+        rest -= h * hours;
+        var mi = Math.floor(rest / minutes);
+        rest -= mi * minutes;
+        var s = Math.floor(rest / seconds);
+        started[i].el.innerHTML = '我失恋了：<br>' + y + '年' + d + '天' + h + '时' + mi + '分' + s + '秒啦';
+      }
+    }
+    tick();
+    setInterval(tick, 1000);
+  })();
+</script>
+HTML;
+}
