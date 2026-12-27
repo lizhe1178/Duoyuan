@@ -11,8 +11,135 @@
  * 每块之间用一行 --- 隔开，块里第一行 ## 名字，其余写「键: 值」：
  *   类型（歌单 / 单曲 / 专辑 / 电台）、ID、图片、说明、标签、链接
  * ID 也可以直接贴网易云地址：playlist?id=123 判成歌单，song?id=123 判成单曲。
- * 播放走网易云官方外链播放器（outchain），歌单 430 高、单曲 66 高。
+ * 歌单会去网易云拉一次曲目表（服务端缓存 6 小时），按「序号 / 歌曲 / 歌手」列出来，点行就放那一首。
  */
+
+if (!function_exists('_duyRadioFetch')) {
+  /* 拉曲目表用：拿不到就空字符串，绝不抛错 */
+  function _duyRadioFetch($url)
+  {
+    if (!function_exists('curl_init')) {
+      return '';
+    }
+    $ch = curl_init($url);
+    curl_setopt_array($ch, array(
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_TIMEOUT => 12,
+      CURLOPT_CONNECTTIMEOUT => 8,
+      CURLOPT_SSL_VERIFYPEER => false,
+      CURLOPT_SSL_VERIFYHOST => false,
+      CURLOPT_FOLLOWLOCATION => true,
+      CURLOPT_ENCODING => '',
+      CURLOPT_HTTPHEADER => array(
+        'Referer: https://music.163.com/',
+        'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36',
+      ),
+    ));
+    $body = curl_exec($ch);
+    curl_close($ch);
+    return is_string($body) ? $body : '';
+  }
+}
+
+if (!function_exists('_duyRadioCache')) {
+  function _duyRadioCache($key, $ttl, $build)
+  {
+    $dir = __DIR__ . '/cache';
+    $file = $dir . '/radio-' . md5($key) . '.json';
+    if (is_file($file) && (time() - (int) filemtime($file)) < $ttl) {
+      $hit = json_decode((string) file_get_contents($file), true);
+      if (is_array($hit) && !empty($hit['tracks'])) {
+        return $hit;
+      }
+    }
+    $data = $build();
+    if (is_array($data) && !empty($data['tracks'])) {
+      if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+      }
+      @file_put_contents($file, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+    return $data;
+  }
+}
+
+if (!function_exists('_duyRadioTracks')) {
+  function _duyRadioTracks($type, $id)
+  {
+    $id = preg_replace('/\D/', '', (string) $id);
+    if ('' === $id) {
+      return array('name' => '', 'cover' => '', 'tracks' => array());
+    }
+
+    return _duyRadioCache($type . ':' . $id, 6 * 3600, function () use ($type, $id) {
+      $out = array('name' => '', 'cover' => '', 'tracks' => array());
+
+      if ('song' === $type) {
+        $json = json_decode(_duyRadioFetch('https://music.163.com/api/song/detail?ids=%5B' . $id . '%5D'), true);
+        $songs = isset($json['songs']) && is_array($json['songs']) ? $json['songs'] : array();
+      } else {
+        $paths = array('list' => 'playlist', 'album' => 'album', 'radio' => 'djradio');
+        $path = isset($paths[$type]) ? $paths[$type] : 'playlist';
+        $json = json_decode(_duyRadioFetch('https://music.163.com/api/' . $path . '/detail?id=' . $id), true);
+        $songs = array();
+        if (isset($json['result']['tracks']) && is_array($json['result']['tracks'])) {
+          $songs = $json['result']['tracks'];
+        } elseif (isset($json['playlist']['tracks']) && is_array($json['playlist']['tracks'])) {
+          $songs = $json['playlist']['tracks'];
+        } elseif (isset($json['songs']) && is_array($json['songs'])) {
+          $songs = $json['songs'];
+        }
+        if (isset($json['result']['name'])) {
+          $out['name'] = (string) $json['result']['name'];
+        } elseif (isset($json['playlist']['name'])) {
+          $out['name'] = (string) $json['playlist']['name'];
+        }
+        if (isset($json['result']['coverImgUrl'])) {
+          $out['cover'] = (string) $json['result']['coverImgUrl'];
+        } elseif (isset($json['playlist']['coverImgUrl'])) {
+          $out['cover'] = (string) $json['playlist']['coverImgUrl'];
+        }
+      }
+
+      foreach ($songs as $song) {
+        if (empty($song['id']) || empty($song['name'])) {
+          continue;
+        }
+        $artist = '';
+        $artists = array();
+        if (!empty($song['artists']) && is_array($song['artists'])) {
+          $artists = $song['artists'];
+        } elseif (!empty($song['ar']) && is_array($song['ar'])) {
+          $artists = $song['ar'];
+        }
+        $names = array();
+        foreach ($artists as $one) {
+          if (!empty($one['name'])) {
+            $names[] = $one['name'];
+          }
+        }
+        $artist = implode(' / ', $names);
+
+        $album = '';
+        if (!empty($song['album']['name'])) {
+          $album = (string) $song['album']['name'];
+        } elseif (!empty($song['al']['name'])) {
+          $album = (string) $song['al']['name'];
+        }
+
+        $out['tracks'][] = array(
+          'id' => (string) $song['id'],
+          'name' => (string) $song['name'],
+          'artist' => $artist,
+          'album' => $album,
+        );
+      }
+
+      return $out;
+    });
+  }
+}
+
 $rdText = trim((string) $this->text);
 $rdText = preg_replace('/^\s*<!--\s*markdown\s*-->\s*/i', '', $rdText);
 if ('' === $rdText) {
@@ -30,10 +157,10 @@ $rdTypeMap = array(
 );
 
 $rdTypes = array(
-  'list' => array('label' => '歌单', 'out' => 0, 'h' => 430),
-  'album' => array('label' => '专辑', 'out' => 1, 'h' => 430),
-  'song' => array('label' => '单曲', 'out' => 2, 'h' => 66),
-  'radio' => array('label' => '电台', 'out' => 3, 'h' => 430),
+  'list' => array('label' => '歌单', 'out' => 0, 'h' => 430, 'path' => 'playlist'),
+  'album' => array('label' => '专辑', 'out' => 1, 'h' => 430, 'path' => 'album'),
+  'song' => array('label' => '单曲', 'out' => 2, 'h' => 66, 'path' => 'song'),
+  'radio' => array('label' => '电台', 'out' => 3, 'h' => 430, 'path' => 'djradio'),
 );
 
 /* 从任意一段文字里扒出 类型 + 数字 ID */
@@ -83,7 +210,7 @@ foreach (preg_split('/\n\s*-{3,}\s*\n/', "\n" . $rdText . "\n") as $rdBlock) {
     }
 
     /* 键: 值 */
-    if (preg_match('/^([^\s:：]{1,6})\s*[:：]\s*(.+)$/u', $rdLine, $rdM)) {
+    if (preg_match('/^([^\s:：]{1,8})\s*[:：]\s*(.+)$/u', $rdLine, $rdM)) {
       $rdKey = trim($rdM[1]);
       $rdVal = trim($rdM[2]);
 
@@ -171,45 +298,83 @@ foreach (preg_split('/\n\s*-{3,}\s*\n/', "\n" . $rdText . "\n") as $rdBlock) {
   if ('' === $rd['id']) {
     continue;
   }
-  if ('' === $rd['type']) {
-    $rd['type'] = 'list';
-  }
-  if (!isset($rdTypes[$rd['type']])) {
+  if ('' === $rd['type'] || !isset($rdTypes[$rd['type']])) {
     $rd['type'] = 'list';
   }
   if ('' === $rd['name']) {
     $rd['name'] = $rdTypes[$rd['type']]['label'] . ' ' . $rd['id'];
   }
   if ('' === $rd['link']) {
-    $rdLinkMap = array('list' => 'playlist', 'album' => 'album', 'song' => 'song', 'radio' => 'djradio');
-    $rd['link'] = 'https://music.163.com/#/' . $rdLinkMap[$rd['type']] . '?id=' . $rd['id'];
+    $rd['link'] = 'https://music.163.com/#/' . $rdTypes[$rd['type']]['path'] . '?id=' . $rd['id'];
   }
   $rdItems[] = $rd;
 }
 
-$rdCount = count($rdItems);
-$rdListCount = 0;
-$rdSongCount = 0;
-foreach ($rdItems as $rdOne) {
+/* 拆成「面板」：每个歌单 / 专辑 / 电台各一块，所有单曲合成最后一块 */
+$rdPanels = array();
+$rdSingles = array();
+
+foreach ($rdItems as $rdI => $rdOne) {
   if ('song' === $rdOne['type']) {
-    $rdSongCount++;
-  } else {
-    $rdListCount++;
+    $rdSingles[] = $rdOne;
+    continue;
   }
+
+  $rdDetail = _duyRadioTracks($rdOne['type'], $rdOne['id']);
+  $rdDefaultName = $rdTypes[$rdOne['type']]['label'] . ' ' . $rdOne['id'];
+  if ($rdOne['name'] === $rdDefaultName && '' !== $rdDetail['name']) {
+    $rdOne['name'] = $rdDetail['name'];
+  }
+  if ('' === $rdOne['image'] && '' !== $rdDetail['cover']) {
+    $rdOne['image'] = $rdDetail['cover'];
+  }
+
+  $rdPanels[] = array('item' => $rdOne, 'tracks' => $rdDetail['tracks']);
 }
 
-/* 给前端用的简化数据 */
+if (!empty($rdSingles)) {
+  $rdTracks = array();
+  foreach ($rdSingles as $rdOne) {
+    $rdDetail = _duyRadioTracks('song', $rdOne['id']);
+    if (!empty($rdDetail['tracks'])) {
+      foreach ($rdDetail['tracks'] as $rdT) {
+        $rdTracks[] = $rdT;
+      }
+    } else {
+      $rdTracks[] = array('id' => $rdOne['id'], 'name' => $rdOne['name'], 'artist' => '', 'album' => '');
+    }
+  }
+  $rdPanels[] = array(
+    'item' => array(
+      'name' => 1 === count($rdSingles) ? $rdSingles[0]['name'] : '单曲',
+      'type' => 'song',
+      'id' => $rdSingles[0]['id'],
+      'image' => '',
+      'link' => $rdSingles[0]['link'],
+    ),
+    'tracks' => $rdTracks,
+  );
+}
+
+$rdPanelCount = count($rdPanels);
+$rdTrackCount = 0;
+foreach ($rdPanels as $rdP) {
+  $rdTrackCount += count($rdP['tracks']);
+}
+$rdFirst = $rdPanelCount > 0 ? $rdPanels[0] : null;
+
 $rdJson = array();
-foreach ($rdItems as $rdI => $rdOne) {
+foreach ($rdPanels as $rdPi => $rdP) {
+  $rdKind = $rdTypes[$rdP['item']['type']];
   $rdJson[] = array(
-    'i'      => $rdI,
-    'name'   => $rdOne['name'],
-    'type'   => $rdOne['type'],
-    'label'  => $rdTypes[$rdOne['type']]['label'],
-    'id'     => $rdOne['id'],
-    'out'    => $rdTypes[$rdOne['type']]['out'],
-    'h'      => $rdTypes[$rdOne['type']]['h'],
-    'cover'  => $rdOne['image'],
+    'i' => $rdPi,
+    'name' => $rdP['item']['name'],
+    'type' => $rdP['item']['type'],
+    'label' => $rdKind['label'],
+    'id' => $rdP['item']['id'],
+    'out' => $rdKind['out'],
+    'h' => $rdKind['h'],
+    'link' => $rdP['item']['link'],
   );
 }
 ?><!DOCTYPE html>
@@ -221,6 +386,7 @@ foreach ($rdItems as $rdI => $rdOne) {
     .duy-rd {
       --rd-line: var(--classC, #ebeef5);
       --rd-card: var(--background, #fff);
+      --rd-soft: var(--classD, #f2f6fc);
     }
 
     .duy-rd__hd {
@@ -244,7 +410,6 @@ foreach ($rdItems as $rdI => $rdOne) {
       color: var(--minor, #909399);
     }
 
-    /* 主播放区 */
     .duy-rd__stage {
       background: var(--rd-card);
       border: 1px solid var(--rd-line);
@@ -258,7 +423,7 @@ foreach ($rdItems as $rdI => $rdOne) {
       width: 100%;
       border: 0;
       display: block;
-      background: var(--classD, #f2f6fc);
+      background: var(--rd-soft);
     }
 
     .duy-rd__now {
@@ -268,7 +433,7 @@ foreach ($rdItems as $rdI => $rdOne) {
       gap: 8px;
       font-size: 12px;
       color: var(--minor, #909399);
-      margin: 0 0 16px;
+      margin: 0 0 14px;
       padding-left: 2px;
     }
 
@@ -286,144 +451,190 @@ foreach ($rdItems as $rdI => $rdOne) {
       border: 1px solid currentColor;
     }
 
-    /* 列表 */
-    .duy-rd__grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
+    .duy-rd__now a {
+      font-size: 11px;
+      color: var(--minor, #909399);
+      border-bottom: 1px dashed currentColor;
+      text-decoration: none;
     }
 
-    .duy-rd__card {
-      appearance: none;
+    /* 歌单选择 */
+    .duy-rd__tabs {
       display: flex;
-      align-items: stretch;
-      gap: 0;
-      text-align: left;
-      padding: 0;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 12px;
+    }
+
+    .duy-rd__tab {
+      appearance: none;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--rd-line);
+      background: var(--rd-card);
+      color: var(--routine, #606266);
+      transition: color .16s, background-color .16s, border-color .16s;
+    }
+
+    .duy-rd__tab:hover {
+      color: var(--theme, #409eff);
+      border-color: var(--theme, #409eff);
+    }
+
+    .duy-rd__tab.is-on {
+      color: #fff !important;
+      background: var(--theme, #409eff) !important;
+      border-color: var(--theme, #409eff) !important;
+    }
+
+    /* 曲目列表：序号 / 歌曲 / 歌手 / 打开 */
+    .duy-rd__list {
       background: var(--rd-card);
       border: 1px solid var(--rd-line);
       border-radius: var(--radius-wrap, 8px);
       box-shadow: var(--box-shadow, none);
       overflow: hidden;
-      cursor: pointer;
-      transition: background-color .16s, transform .16s;
     }
 
-    .duy-rd__card:hover {
-      background: var(--classD, #f2f6fc);
-      transform: translateY(-1px);
+    .duy-rd__panel[hidden] {
+      display: none;
     }
 
-    .duy-rd__card.is-on {
-      border-color: var(--theme, #409eff) !important;
-      box-shadow: inset 3px 0 0 var(--theme, #409eff);
-      background: var(--classD, #f2f6fc);
-    }
-
-    .duy-rd__card.is-on .duy-rd__name {
-      color: var(--theme, #409eff);
-    }
-
-    .duy-rd__cover {
-      flex: 0 0 84px;
-      width: 84px;
-      height: 84px;
-      object-fit: cover;
-      display: block;
-      background: var(--classD, #f2f6fc);
-    }
-
-    .duy-rd__cover-ph {
-      flex: 0 0 84px;
-      width: 84px;
-      height: 84px;
-      display: flex;
+    .duy-rd__thead,
+    .duy-rd__row {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr) 168px 34px;
       align-items: center;
-      justify-content: center;
-      font-size: 22px;
-      color: #fff;
-      background: linear-gradient(135deg, #c62f2f, #7a1f1f);
-      letter-spacing: 1px;
+      gap: 8px;
     }
 
-    .duy-rd__meta {
-      flex: 1 1 auto;
-      min-width: 0;
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 6px;
+    .duy-rd__thead {
+      padding: 11px 12px;
+      font-size: 12px;
+      color: var(--minor, #909399);
+      border-bottom: 1px solid var(--rd-line);
+      background: var(--rd-soft);
     }
 
-    .duy-rd__name {
+    .duy-rd__row {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--rd-line);
+      cursor: pointer;
+      transition: background-color .14s;
+    }
+
+    .duy-rd__row:last-child {
+      border-bottom: 0;
+    }
+
+    .duy-rd__row:hover {
+      background: var(--rd-soft);
+    }
+
+    .duy-rd__row.is-on {
+      background: var(--rd-soft);
+    }
+
+    .duy-rd__no {
+      font-size: 12px;
+      color: var(--minor, #909399);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .duy-rd__song {
       font-size: 14px;
-      font-weight: 600;
       color: var(--main, #303133);
-      margin: 0;
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
     }
 
-    .duy-rd__desc {
+    .duy-rd__row.is-on .duy-rd__song {
+      color: var(--theme, #409eff);
+      font-weight: 600;
+    }
+
+    .duy-rd__artist {
       font-size: 12px;
-      line-height: 1.7;
       color: var(--routine, #606266);
-      margin: 0;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
       overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
 
-    .duy-rd__foot {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      font-size: 11px;
+    .duy-rd__opt {
+      font-size: 14px;
+      line-height: 1;
+      text-align: center;
       color: var(--minor, #909399);
+      text-decoration: none;
     }
 
-    .duy-rd__tag {
-      padding: 2px 6px;
-      border-radius: 3px;
-      background: var(--classD, #f2f6fc);
-      border: 1px solid var(--rd-line);
-      color: var(--routine, #606266);
+    .duy-rd__opt:hover {
+      color: var(--theme, #409eff);
     }
 
     .duy-rd__empty {
-      padding: 46px 20px;
+      padding: 40px 16px;
       text-align: center;
       font-size: 13px;
       line-height: 2;
       color: var(--minor, #909399);
-      background: var(--rd-card);
-      border: 1px dashed var(--rd-line);
-      border-radius: var(--radius-wrap, 8px);
     }
 
-    .duy-rd__empty code {
+    .duy-rd__empty code,
+    .duy-rd__hint code {
       font-size: 12px;
       color: var(--routine, #606266);
-      background: var(--classD, #f2f6fc);
+      background: var(--rd-soft);
       padding: 1px 5px;
       border-radius: 3px;
     }
 
+    .duy-rd__hint {
+      font-size: 12px;
+      line-height: 1.9;
+      color: var(--minor, #909399);
+      margin: 12px 2px 0;
+    }
+
     @media (max-width: 768px) {
-      .duy-rd__grid {
-        grid-template-columns: minmax(0, 1fr);
+
+      .duy-rd__thead,
+      .duy-rd__row {
+        grid-template-columns: 34px minmax(0, 1fr) 92px 20px;
+        gap: 6px;
+        padding-left: 10px;
+        padding-right: 10px;
       }
 
-      .duy-rd__cover,
-      .duy-rd__cover-ph {
-        flex-basis: 72px;
-        width: 72px;
-        height: 72px;
+      .duy-rd__artist {
+        text-align: right;
       }
+    }
+
+    /* 深色模式：主题的 --classD 在夜里仍是浅色，这里单独压一层 */
+    html[data-night='night'] .duy-rd {
+      --rd-line: rgba(255, 255, 255, .1);
+      --rd-card: #232323;
+      --rd-soft: rgba(255, 255, 255, .07);
+    }
+
+    html[data-night='night'] .duy-rd__tab {
+      color: #b6b6b6;
+      background: transparent;
+    }
+
+    html[data-night='night'] .duy-rd__tab.is-on {
+      color: #fff !important;
+      background: var(--theme, #409eff) !important;
+    }
+
+    html[data-night='night'] .duy-rd__row.is-on .duy-rd__song {
+      color: #78b4ff;
     }
   </style>
 </head>
@@ -436,64 +647,78 @@ foreach ($rdItems as $rdI => $rdOne) {
         <div class="joe_detail duy-rd" data-cid="<?php echo $this->cid ?>">
           <div class="duy-rd__hd">
             <h1 class="duy-rd__title"><?php $this->title() ?></h1>
-            <?php if ($rdCount > 0) : ?>
-              <span class="duy-rd__sub"><?php echo $rdListCount; ?> 个歌单 · <?php echo $rdSongCount; ?> 首单曲</span>
+            <?php if ($rdPanelCount > 0) : ?>
+              <span class="duy-rd__sub"><?php echo $rdPanelCount; ?> 个列表 · <?php echo $rdTrackCount; ?> 首歌</span>
             <?php endif; ?>
           </div>
 
-          <?php if (0 === $rdCount) : ?>
+          <?php if (0 === $rdPanelCount) : ?>
             <div class="duy-rd__empty">
               还没有歌。<br />
-              在这一页的正文里，一个歌单一首单曲写一块，块之间用一行 <code>---</code> 隔开：
+              在这一页的正文里写一块，块之间用一行 <code>---</code> 隔开：
               <br /><br />
-              <code>## 深夜写代码</code>　<code>歌单: 3778678</code>　<code>说明: 下雨天配这个</code><br />
-              <code>## 想听一首</code>　<code>单曲: 186016</code><br />
+              <code>## 深夜写代码</code>　<code>歌单: 3778678</code><br />
+              <code>## 想听一首</code>　<code>单曲: 3472139655</code><br />
               也可以直接贴网易云的地址：<code>链接: https://music.163.com/#/playlist?id=3778678</code>
             </div>
           <?php else : ?>
+            <?php
+            $rdFirstOut = 'song' === $rdFirst['item']['type'] ? 2 : $rdTypes[$rdFirst['item']['type']]['out'];
+            $rdFirstH = 'song' === $rdFirst['item']['type'] ? 66 : $rdTypes[$rdFirst['item']['type']]['h'];
+            ?>
             <div class="duy-rd__stage">
               <iframe class="duy-rd__player" id="duyRdPlayer"
-                src="https://music.163.com/outchain/player?type=<?php echo $rdJson[0]['out']; ?>&id=<?php echo htmlspecialchars($rdJson[0]['id'], ENT_QUOTES, 'UTF-8'); ?>&auto=0&height=<?php echo $rdJson[0]['h']; ?>"
-                height="<?php echo $rdJson[0]['h']; ?>" frameborder="no" allow="autoplay; encrypted-media"
+                src="https://music.163.com/outchain/player?type=<?php echo $rdFirstOut; ?>&id=<?php echo htmlspecialchars($rdFirst['item']['id'], ENT_QUOTES, 'UTF-8'); ?>&auto=0&height=<?php echo $rdFirstH; ?>"
+                height="<?php echo $rdFirstH; ?>" frameborder="no" allow="autoplay; encrypted-media"
                 referrerpolicy="no-referrer" loading="lazy"></iframe>
             </div>
             <p class="duy-rd__now">
-              正在听：<b id="duyRdNow"><?php echo htmlspecialchars($rdJson[0]['name'], ENT_QUOTES, 'UTF-8'); ?></b>
-              <span class="duy-rd__badge" id="duyRdKind"><?php echo $rdJson[0]['label']; ?></span>
-              <span id="duyRdHint">点下面的卡片换一个</span>
+              正在听：<b id="duyRdNow"><?php echo htmlspecialchars($rdFirst['item']['name'], ENT_QUOTES, 'UTF-8'); ?></b>
+              <span class="duy-rd__badge" id="duyRdKind"><?php echo $rdTypes[$rdFirst['item']['type']]['label']; ?></span>
+              <a id="duyRdOpen" href="<?php echo htmlspecialchars($rdFirst['item']['link'], ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">在网易云打开</a>
             </p>
 
-            <div class="duy-rd__grid" id="duyRdList">
-              <?php foreach ($rdItems as $rdI => $rdOne) : ?>
-                <button type="button"
-                  class="duy-rd__card<?php echo 0 === $rdI ? ' is-on' : ''; ?>"
-                  data-i="<?php echo $rdI; ?>">
-                  <?php if ('' !== $rdOne['image']) : ?>
-                    <img class="duy-rd__cover" src="<?php echo htmlspecialchars($rdOne['image'], ENT_QUOTES, 'UTF-8'); ?>"
-                      alt="<?php echo htmlspecialchars($rdOne['name'], ENT_QUOTES, 'UTF-8'); ?>" loading="lazy" decoding="async" />
+            <?php if ($rdPanelCount > 1) : ?>
+              <div class="duy-rd__tabs" id="duyRdTabs">
+                <?php foreach ($rdPanels as $rdPi => $rdP) : ?>
+                  <button type="button" class="duy-rd__tab<?php echo 0 === $rdPi ? ' is-on' : ''; ?>" data-p="<?php echo $rdPi; ?>"><?php echo htmlspecialchars($rdP['item']['name'], ENT_QUOTES, 'UTF-8'); ?></button>
+                <?php endforeach; ?>
+              </div>
+            <?php endif; ?>
+
+            <div class="duy-rd__list" id="duyRdList">
+              <?php foreach ($rdPanels as $rdPi => $rdP) : ?>
+                <div class="duy-rd__panel" data-p="<?php echo $rdPi; ?>"<?php echo 0 === $rdPi ? '' : ' hidden'; ?>>
+                  <div class="duy-rd__thead">
+                    <span>序号</span>
+                    <span>歌曲</span>
+                    <span>歌手</span>
+                    <span></span>
+                  </div>
+                  <?php if (empty($rdP['tracks'])) : ?>
+                    <div class="duy-rd__empty">
+                      没拉到曲目（这会儿连不上网易云），上面播放器还能直接放这一整个<?php echo $rdTypes[$rdP['item']['type']]['label']; ?>。
+                    </div>
                   <?php else : ?>
-                    <span class="duy-rd__cover-ph">♪</span>
+                    <?php foreach ($rdP['tracks'] as $rdTi => $rdT) : ?>
+                      <div class="duy-rd__row<?php echo (0 === $rdPi && 0 === $rdTi) ? ' is-on' : ''; ?>"
+                        data-song="<?php echo htmlspecialchars($rdT['id'], ENT_QUOTES, 'UTF-8'); ?>"
+                        data-name="<?php echo htmlspecialchars($rdT['name'], ENT_QUOTES, 'UTF-8'); ?>"
+                        data-artist="<?php echo htmlspecialchars($rdT['artist'], ENT_QUOTES, 'UTF-8'); ?>"
+                        title="<?php echo htmlspecialchars($rdT['name'] . ('' !== $rdT['artist'] ? ' - ' . $rdT['artist'] : ''), ENT_QUOTES, 'UTF-8'); ?>">
+                        <span class="duy-rd__no"><?php echo $rdTi + 1; ?></span>
+                        <span class="duy-rd__song"><?php echo htmlspecialchars($rdT['name'], ENT_QUOTES, 'UTF-8'); ?></span>
+                        <span class="duy-rd__artist"><?php echo htmlspecialchars($rdT['artist'], ENT_QUOTES, 'UTF-8'); ?></span>
+                        <a class="duy-rd__opt" href="https://music.163.com/#/song?id=<?php echo htmlspecialchars($rdT['id'], ENT_QUOTES, 'UTF-8'); ?>"
+                          target="_blank" rel="noopener" title="在网易云打开">↗</a>
+                      </div>
+                    <?php endforeach; ?>
                   <?php endif; ?>
-                  <span class="duy-rd__meta">
-                    <span class="duy-rd__name"><?php echo htmlspecialchars($rdOne['name'], ENT_QUOTES, 'UTF-8'); ?></span>
-                    <?php if (!empty($rdOne['desc'])) : ?>
-                      <span class="duy-rd__desc"><?php echo htmlspecialchars(implode(' ', $rdOne['desc']), ENT_QUOTES, 'UTF-8'); ?></span>
-                    <?php endif; ?>
-                    <span class="duy-rd__foot">
-                      <span class="duy-rd__tag"><?php echo $rdTypes[$rdOne['type']]['label']; ?></span>
-                      <?php foreach ($rdOne['tags'] as $rdTag) : ?>
-                        <span class="duy-rd__tag"><?php echo htmlspecialchars($rdTag, ENT_QUOTES, 'UTF-8'); ?></span>
-                      <?php endforeach; ?>
-                      <span>ID <?php echo htmlspecialchars($rdOne['id'], ENT_QUOTES, 'UTF-8'); ?></span>
-                    </span>
-                  </span>
-                </button>
+                </div>
               <?php endforeach; ?>
             </div>
-            <p class="duy-rd__now" style="margin-top:12px">
-              想收藏的话：
-              <a class="duy-rd__tag" id="duyRdOpen" href="<?php echo htmlspecialchars($rdItems[0]['link'], ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">在网易云打开这条</a>
-            </p>
+
+            <p class="duy-rd__hint">点任意一行就放那一首；曲目表在服务端缓存 6 小时，刚改完歌单第一次打开会稍慢一点。</p>
           <?php endif; ?>
         </div>
       </div>
@@ -503,45 +728,108 @@ foreach ($rdItems as $rdI => $rdOne) {
 
   <script>
     (function () {
-      var items = <?php echo json_encode($rdJson, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+      var panels = <?php echo json_encode($rdJson, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
       var player = document.getElementById('duyRdPlayer');
       var list = document.getElementById('duyRdList');
-      if (!player || !list || !items || !items.length) return;
+      var tabs = document.getElementById('duyRdTabs');
+      if (!player || !list || !panels || !panels.length) return;
 
       var nowEl = document.getElementById('duyRdNow');
       var kindEl = document.getElementById('duyRdKind');
       var openEl = document.getElementById('duyRdOpen');
-      var hintEl = document.getElementById('duyRdHint');
 
-      function linkOf(it) {
-        var map = { list: 'playlist', album: 'album', song: 'song', radio: 'djradio' };
-        return 'https://music.163.com/#/' + (map[it.type] || 'playlist') + '?id=' + it.id;
+      function playOutchain(type, id, height) {
+        player.height = height;
+        player.src = 'https://music.163.com/outchain/player?type=' + type + '&id=' + id + '&auto=0&height=' + height;
       }
 
-      function pick(idx) {
-        var it = items[idx];
-        if (!it) return;
-        player.height = it.h;
-        player.src = 'https://music.163.com/outchain/player?type=' + it.out + '&id=' + it.id + '&auto=0&height=' + it.h;
-        if (nowEl) nowEl.textContent = it.name;
-        if (kindEl) kindEl.textContent = it.label;
-        if (openEl) openEl.href = linkOf(it);
-        if (hintEl) hintEl.textContent = it.id;
-
-        var cards = list.querySelectorAll('.duy-rd__card');
-        for (var i = 0; i < cards.length; i++) {
-          cards[i].classList.toggle('is-on', cards[i].getAttribute('data-i') === String(idx));
+      function clearOn() {
+        var rows = list.querySelectorAll('.duy-rd__row.is-on');
+        for (var i = 0; i < rows.length; i++) {
+          rows[i].classList.remove('is-on');
         }
       }
 
-      list.addEventListener('click', function (e) {
-        var card = e.target.closest ? e.target.closest('.duy-rd__card') : null;
-        if (!card) return;
-        pick(card.getAttribute('data-i'));
+      function scrollStage() {
         var stage = document.querySelector('.duy-rd__stage');
         if (stage && stage.getBoundingClientRect().top < 0) {
           stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
+      }
+
+      /* 换整张歌单 */
+      function showPanel(idx, scroll) {
+        var p = panels[idx];
+        if (!p) return;
+
+        var nodes = list.querySelectorAll('.duy-rd__panel');
+        for (var i = 0; i < nodes.length; i++) {
+          nodes[i].hidden = nodes[i].getAttribute('data-p') !== String(idx);
+        }
+        if (tabs) {
+          var ts = tabs.querySelectorAll('.duy-rd__tab');
+          for (var j = 0; j < ts.length; j++) {
+            ts[j].classList.toggle('is-on', ts[j].getAttribute('data-p') === String(idx));
+          }
+        }
+
+        clearOn();
+        var firstRow = list.querySelector('.duy-rd__panel[data-p="' + idx + '"] .duy-rd__row');
+        if (firstRow) {
+          firstRow.classList.add('is-on');
+        }
+
+        playOutchain(p.out, p.id, p.h);
+        if (nowEl) {
+          nowEl.textContent = p.name;
+        }
+        if (kindEl) {
+          kindEl.textContent = p.label;
+        }
+        if (openEl) {
+          openEl.href = p.link;
+        }
+        if (scroll) {
+          scrollStage();
+        }
+      }
+
+      if (tabs) {
+        tabs.addEventListener('click', function (e) {
+          var btn = e.target.closest ? e.target.closest('.duy-rd__tab') : null;
+          if (!btn) return;
+          showPanel(btn.getAttribute('data-p'), true);
+        });
+      }
+
+      /* 点行放单曲 */
+      list.addEventListener('click', function (e) {
+        var opt = e.target.closest ? e.target.closest('.duy-rd__opt') : null;
+        if (opt) return;
+
+        var row = e.target.closest ? e.target.closest('.duy-rd__row') : null;
+        if (!row) return;
+
+        var sid = row.getAttribute('data-song');
+        if (!sid) return;
+
+        var name = row.getAttribute('data-name') || '';
+        var artist = row.getAttribute('data-artist') || '';
+
+        clearOn();
+        row.classList.add('is-on');
+
+        playOutchain(2, sid, 66);
+        if (nowEl) {
+          nowEl.textContent = artist ? (name + ' - ' + artist) : name;
+        }
+        if (kindEl) {
+          kindEl.textContent = '单曲';
+        }
+        if (openEl) {
+          openEl.href = 'https://music.163.com/#/song?id=' + sid;
+        }
+        scrollStage();
       });
     })();
   </script>
