@@ -1087,7 +1087,7 @@ foreach ($rdBlocks as $rdBlock) {
 
             <div class="mk-player" id="mkPlayer">
               <div class="mk-cover">
-                <img id="mkCover" src="<?php echo $rdAsset; ?>player_cover.png" alt="" referrerpolicy="no-referrer" crossorigin="anonymous">
+                <img id="mkCover" src="<?php echo $rdAsset; ?>player_cover.png" alt="">
               </div>
               <div class="mk-lyric" id="mkLyricBox">
                 <ul id="mkLyric"></ul>
@@ -1141,6 +1141,8 @@ foreach ($rdBlocks as $rdBlock) {
       var API = root.getAttribute('data-api');
       var COVER_DEF = root.getAttribute('data-cover');
       var HISTORY_COVER = root.getAttribute('data-history');
+      /* 封面兜底：外链封面挂了也不留破图 */
+      var FALLBACK_COVER = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#2b2b33"/><text x="100" y="122" font-size="64" text-anchor="middle" fill="#7f7f8a" font-family="sans-serif">♫</text></svg>');
       var PAGE_LISTS = <?php echo json_encode($rdGroups, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
 
       var audio = document.getElementById('mkAudio');
@@ -1344,11 +1346,22 @@ foreach ($rdBlocks as $rdBlock) {
         LISTS.forEach(function (one, i) {
           var cover = one.cover || COVER_DEF;
           html += '<div class="mk-sheet-item' + (st.playlist === i ? ' mk-sheet-playing' : '') + '" data-no="' + i + '">' +
-            '<img class="mk-sheet-cover" src="' + esc(cover) + '" title="' + esc(one.desc || '') + '" referrerpolicy="no-referrer">' +
+            '<img class="mk-sheet-cover" src="' + esc(cover) + '" title="' + esc(one.desc || '') + '">' +
             '<p class="mk-sheet-name" title="' + esc(one.desc || '') + '">' + esc(one.name) + '</p></div>';
         });
         html += '<div class="mk-sheet-bar">共 ' + LISTS.length + ' 个列表 · 歌单和单曲在页面正文里填 ID 就行</div>';
         sheetEl.innerHTML = html;
+        bindCoverFallback(sheetEl);
+      }
+
+      function bindCoverFallback(box) {
+        var imgs = box.querySelectorAll('img');
+        for (var i = 0; i < imgs.length; i++) {
+          imgs[i].onerror = function () {
+            this.onerror = null;
+            this.src = FALLBACK_COVER;
+          };
+        }
       }
 
       function refreshSheetPlaying() {
@@ -1405,7 +1418,6 @@ foreach ($rdBlocks as $rdBlock) {
         if (!url) return;
         bgEl.style.opacity = '0.2';
         var img = new Image();
-        img.referrerPolicy = 'no-referrer';
         img.onload = function () {
           bgEl.style.backgroundImage = 'url("' + url + '")';
           bgEl.style.opacity = '0.45';
@@ -1877,6 +1889,10 @@ foreach ($rdBlocks as $rdBlock) {
 
       renderSheet();
       refreshSheetPlaying();
+      coverEl.onerror = function () {
+        this.onerror = null;
+        this.src = FALLBACK_COVER;
+      };
       lyricTip.style.display = 'none';
       lyricTip.textContent = '';
       var startList = LISTS[1].item.length ? 1 : (LISTS.length > 3 ? 3 : 1);
