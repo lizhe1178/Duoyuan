@@ -4,7 +4,7 @@
  * 电台数据层（主题内部共用）
  *
  * radio.php 页面渲染与 core/music-api.php 接口都从这里取数据：
- * 歌单曲目、单曲信息、播放直链、封面、歌词，全部走 meting 内核并落 cache/ 缓存。
+ * 歌单曲目、单曲信息、播放直链、封面、歌词、搜索，全部走 meting 内核并落 cache/ 缓存。
  */
 
 if (!defined('DUY_MUSIC_LIB')) {
@@ -18,6 +18,13 @@ if (!defined('DUY_MUSIC_LIB')) {
     /* 想放会员曲的话，在后台把这个常量换成自己的 MUSIC_U（只填 MUSIC_U 的值） */
     if (!defined('DUY_MUSIC_U')) {
         define('DUY_MUSIC_U', '');
+    }
+
+    function duy_music_source($source)
+    {
+        $source = strtolower(trim((string) $source));
+        $allow = array('netease', 'tencent', 'kugou', 'baidu', 'kuwo');
+        return in_array($source, $allow, true) ? $source : 'netease';
     }
 
     function duy_music_cache_dir()
@@ -45,12 +52,15 @@ if (!defined('DUY_MUSIC_LIB')) {
         return $payload;
     }
 
-    function duy_music_api()
+    function duy_music_api($source = 'netease')
     {
         require_once __DIR__ . '/Meting.php';
-        $api = new Metowolf\Meting('netease');
+        $source = duy_music_source($source);
+        $api = new Metowolf\Meting($source);
         $api->format(true);
-        $api->cookie('' !== DUY_MUSIC_U ? DUY_MUSIC_COOKIE . '; MUSIC_U=' . DUY_MUSIC_U : DUY_MUSIC_COOKIE);
+        if ('netease' === $source) {
+            $api->cookie('' !== DUY_MUSIC_U ? DUY_MUSIC_COOKIE . '; MUSIC_U=' . DUY_MUSIC_U : DUY_MUSIC_COOKIE);
+        }
         return $api;
     }
 
@@ -63,18 +73,19 @@ if (!defined('DUY_MUSIC_LIB')) {
     }
 
     /* 歌单：name / cover / tracks[] */
-    function duy_music_playlist($id)
+    function duy_music_playlist($id, $source = 'netease')
     {
-        $id = preg_replace('/\D/', '', (string) $id);
+        $id = preg_replace('/[^0-9A-Za-z_]/', '', (string) $id);
+        $source = duy_music_source($source);
         if ('' === $id) {
             return null;
         }
-        $hit = duy_music_cache_read('music-playlist-' . $id, 21600);
+        $hit = duy_music_cache_read('music-playlist-' . $source . '-' . $id, 21600);
         if ($hit) {
             return $hit['data'];
         }
 
-        $raw = json_decode((string) duy_music_api()->format(false)->playlist($id), true);
+        $raw = json_decode((string) duy_music_api($source)->format(false)->playlist($id), true);
         $playlist = isset($raw['playlist']) ? $raw['playlist'] : array();
         $tracks = array();
         if (!empty($playlist['tracks']) && is_array($playlist['tracks'])) {
@@ -88,12 +99,18 @@ if (!defined('DUY_MUSIC_LIB')) {
                         $artist[] = $a['name'];
                     }
                 }
+                $cover = isset($one['al']['picUrl']) ? (string) $one['al']['picUrl'] : '';
+                if ('' !== $cover && duy_music_is_https()) {
+                    $cover = str_replace('http://', 'https://', $cover);
+                }
                 $tracks[] = array(
                     'id' => (string) $one['id'],
                     'name' => (string) $one['name'],
                     'artist' => implode(' / ', $artist),
                     'album' => isset($one['al']['name']) ? (string) $one['al']['name'] : '',
                     'dt' => isset($one['dt']) ? (int) $one['dt'] : 0,
+                    'pic' => $cover,
+                    'source' => $source,
                 );
             }
         }
@@ -106,11 +123,14 @@ if (!defined('DUY_MUSIC_LIB')) {
             'cover' => isset($playlist['coverImgUrl']) ? (string) $playlist['coverImgUrl'] : '',
             'tracks' => $tracks,
         );
-        duy_music_cache_write('music-playlist-' . $id, array('code' => 200, 'data' => $data));
+        if (duy_music_is_https()) {
+            $data['cover'] = str_replace('http://', 'https://', $data['cover']);
+        }
+        duy_music_cache_write('music-playlist-' . $source . '-' . $id, array('code' => 200, 'data' => $data));
         return $data;
     }
 
-    /* 单曲信息：name / artist / album / dt / cover */
+    /* 单曲信息：name / artist / album / dt / cover（网易云单曲详情接口） */
     function duy_music_song($id)
     {
         $id = preg_replace('/\D/', '', (string) $id);
@@ -123,8 +143,7 @@ if (!defined('DUY_MUSIC_LIB')) {
         }
 
         $data = null;
-        $url = 'https://music.163.com/api/song/detail?ids=[' . $id . ']';
-        $ch = curl_init($url);
+        $ch = curl_init('https://music.163.com/api/song/detail?ids=[' . $id . ']');
         curl_setopt_array($ch, array(
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 12,
@@ -154,6 +173,7 @@ if (!defined('DUY_MUSIC_LIB')) {
                 'album' => isset($one['album']['name']) ? (string) $one['album']['name'] : '',
                 'dt' => isset($one['duration']) ? (int) $one['duration'] : 0,
                 'cover' => isset($one['album']['picUrl']) ? (string) $one['album']['picUrl'] : '',
+                'source' => 'netease',
             );
         }
         if (!$data) {
@@ -164,18 +184,19 @@ if (!defined('DUY_MUSIC_LIB')) {
     }
 
     /* 播放直链：拿不到就返回 null */
-    function duy_music_url($id)
+    function duy_music_url($id, $source = 'netease')
     {
-        $id = preg_replace('/\D/', '', (string) $id);
+        $id = preg_replace('/[^0-9A-Za-z_]/', '', (string) $id);
+        $source = duy_music_source($source);
         if ('' === $id) {
             return null;
         }
-        $hit = duy_music_cache_read('music-url-' . $id, 300);
+        $hit = duy_music_cache_read('music-url-' . $source . '-' . $id, 300);
         if ($hit) {
             return $hit['data']['url'];
         }
 
-        $raw = json_decode((string) duy_music_api()->url($id, 320), true);
+        $raw = json_decode((string) duy_music_api($source)->url($id, 320), true);
         $url = isset($raw['url']) ? trim((string) $raw['url']) : '';
         if ('' === $url) {
             return null;
@@ -183,47 +204,115 @@ if (!defined('DUY_MUSIC_LIB')) {
         if (duy_music_is_https()) {
             $url = str_replace('http://', 'https://', $url);
         }
-        duy_music_cache_write('music-url-' . $id, array('code' => 200, 'data' => array(
+        duy_music_cache_write('music-url-' . $source . '-' . $id, array('code' => 200, 'data' => array(
             'url' => $url,
             'br' => isset($raw['br']) ? (int) $raw['br'] : 0,
         )));
         return $url;
     }
 
-    function duy_music_pic($id)
+    function duy_music_pic($id, $source = 'netease')
     {
-        $id = preg_replace('/\D/', '', (string) $id);
+        $id = preg_replace('/[^0-9A-Za-z_]/', '', (string) $id);
+        $source = duy_music_source($source);
         if ('' === $id) {
             return '';
         }
-        $hit = duy_music_cache_read('music-pic-' . $id, 604800);
+        $hit = duy_music_cache_read('music-pic-' . $source . '-' . $id, 604800);
         if ($hit) {
             return $hit['data']['url'];
         }
-        $raw = json_decode((string) duy_music_api()->pic($id, 300), true);
-        $url = isset($raw['url']) ? trim((string) $raw['url']) : '';
+
+        $url = '';
+        /* 网易云：meting 拼的 {id}.jpg 对不少新歌是 404，优先取单曲详情的专辑封面 */
+        if ('netease' === $source) {
+            $song = duy_music_song($id);
+            if (!empty($song['cover'])) {
+                $url = (string) $song['cover'];
+            }
+        }
+        if ('' === $url) {
+            $raw = json_decode((string) duy_music_api($source)->pic($id, 300), true);
+            $url = isset($raw['url']) ? trim((string) $raw['url']) : '';
+        }
+        if ('' !== $url && duy_music_is_https()) {
+            $url = str_replace('http://', 'https://', $url);
+        }
         if ('' !== $url) {
-            duy_music_cache_write('music-pic-' . $id, array('code' => 200, 'data' => array('url' => $url)));
+            duy_music_cache_write('music-pic-' . $source . '-' . $id, array('code' => 200, 'data' => array('url' => $url)));
         }
         return $url;
     }
 
-    function duy_music_lyric($id)
+    function duy_music_lyric($id, $source = 'netease')
     {
-        $id = preg_replace('/\D/', '', (string) $id);
+        $id = preg_replace('/[^0-9A-Za-z_]/', '', (string) $id);
+        $source = duy_music_source($source);
         if ('' === $id) {
             return array('lyric' => '', 'tlyric' => '');
         }
-        $hit = duy_music_cache_read('music-lyric-' . $id, 604800);
+        $hit = duy_music_cache_read('music-lyric-' . $source . '-' . $id, 604800);
         if ($hit) {
             return $hit['data'];
         }
-        $raw = json_decode((string) duy_music_api()->lyric($id), true);
+        $raw = json_decode((string) duy_music_api($source)->lyric($id), true);
         $data = array(
             'lyric' => isset($raw['lyric']) ? (string) $raw['lyric'] : '',
             'tlyric' => isset($raw['tlyric']) ? (string) $raw['tlyric'] : '',
         );
-        duy_music_cache_write('music-lyric-' . $id, array('code' => 200, 'data' => $data));
+        duy_music_cache_write('music-lyric-' . $source . '-' . $id, array('code' => 200, 'data' => $data));
         return $data;
+    }
+
+    /* 搜索：返回精简曲目数组
+     * meting 返回一维数组，字段 id / name / artist[] / album / pic_id / url_id / lyric_id / source
+     */
+    function duy_music_search($keywords, $source = 'netease', $page = 1, $limit = 20)
+    {
+        $keywords = trim((string) $keywords);
+        $source = duy_music_source($source);
+        $page = max(1, (int) $page);
+        $limit = min(50, max(1, (int) $limit));
+        if ('' === $keywords) {
+            return array();
+        }
+
+        $raw = json_decode((string) duy_music_api($source)->search($keywords, array(
+            'page' => $page,
+            'limit' => $limit,
+        )), true);
+
+        if (!is_array($raw)) {
+            return array();
+        }
+        if (isset($raw['result']['songs'])) {
+            $raw = $raw['result']['songs'];
+        } elseif (isset($raw['result']) && is_array($raw['result'])) {
+            $raw = $raw['result'];
+        }
+        if (!is_array($raw)) {
+            return array();
+        }
+
+        $tracks = array();
+        foreach ($raw as $one) {
+            if (!is_array($one) || empty($one['id']) || empty($one['name'])) {
+                continue;
+            }
+            $artist = isset($one['artist']) ? $one['artist'] : '';
+            if (is_array($artist)) {
+                $artist = implode(' / ', $artist);
+            }
+            $tracks[] = array(
+                'id' => (string) $one['id'],
+                'name' => (string) $one['name'],
+                'artist' => (string) $artist,
+                'album' => isset($one['album']) ? (string) $one['album'] : '',
+                'dt' => 0,
+                'source' => isset($one['source']) ? (string) $one['source'] : $source,
+                'pic_id' => isset($one['pic_id']) ? (string) $one['pic_id'] : '',
+            );
+        }
+        return $tracks;
     }
 }
