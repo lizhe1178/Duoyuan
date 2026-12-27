@@ -22,3 +22,6 @@ assets/typecho/write/.cache/
 # ---- 本机调试 ----
 *.local.php
 php_errors.log
+
+# ---- 主题运行时缓存（歌单/直链/歌词，随访问生成，不进仓库）----
+cache/

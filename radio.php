@@ -1091,7 +1091,7 @@ foreach ($rdBlocks as $rdBlock) {
               </div>
               <div class="mk-lyric" id="mkLyricBox">
                 <ul id="mkLyric"></ul>
-                <div class="mk-lyric-tip" id="mkLyricTip">歌词加载中…</div>
+                <div class="mk-lyric-tip" id="mkLyricTip"></div>
               </div>
               <div class="mk-info" id="mkInfo" title="点击查看歌曲信息"></div>
             </div>
@@ -1877,6 +1877,8 @@ foreach ($rdBlocks as $rdBlock) {
 
       renderSheet();
       refreshSheetPlaying();
+      lyricTip.style.display = 'none';
+      lyricTip.textContent = '';
       var startList = LISTS[1].item.length ? 1 : (LISTS.length > 3 ? 3 : 1);
       loadList(startList);
       setCover(COVER_DEF);
