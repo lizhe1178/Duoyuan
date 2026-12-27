@@ -10,6 +10,7 @@
 - 播放不再是网易云外链 iframe（上一版 1.3.14 卡片版与 1.3.15 表格版都是 iframe，受外链试听与 CSP 限制）：改为内置 meting 内核直连取直链，端上 `audio` 真播放。
 - 新增 `core/Meting.php`（meting 库）、`core/music-lib.php`（歌单 / 单曲 / 直链 / 封面 / 歌词 + 文件缓存）、`core/music-api.php`（`types=url|pic|lyric|playlist|song`，只认数字 ID，https 站自动把直链换成 https 免混合内容拦截）。缓存口径：歌单 6 小时、直链 5 分钟、封面歌词 7 天。
 - 拿不到直链的行划掉并自动跳下一首；`audio` 的 `error` 事件也会标记该行不可播，避免死循环卡在同一首。
+- 会员曲只给 30 秒试听的情况照实标出：`loadedmetadata` 时若实际时长明显短于曲目时长，副标题补「· 试听 30 秒」，不会让人以为文件坏了。
 - 换列表时先 `pause` + 清 `src`，修掉「标题显示未在播放、声音还在响」；音量存 `localStorage`。
 - 踩坑：meting 不带 cookie 请求歌单只回 1 首（`playlist.tracks` 只有一条），带上任意客户端 cookie（`os=pc; appver=…`）才按整单返回 200 首——已在 `music-lib.php` 里默认带上，`DUY_MUSIC_U` 常量留给会员曲。
 - 实测（本地站点 cid=12「电台」）：2 个列表 / 201 首；点第一首 `paused=false`、`currentTime` 正常走、进度条与时间同步；歌词面板 17 行并随播放高亮滚动；切页签列表变 1 行且音频停止；深色模式配色正确。

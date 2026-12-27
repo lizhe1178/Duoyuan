@@ -1061,6 +1061,12 @@ function duy_rd_time($ms)
         audio.addEventListener('pause', function () { state.playing = false; paintIcon(); });
         audio.addEventListener('loadedmetadata', function () {
           if (isFinite(audio.duration) && audio.duration > 0) elDur.textContent = fmt(audio.duration);
+          /* 会员曲只给 30 秒试听：实际时长明显短于曲目时长时在副标题里说明，别让人以为是文件坏了 */
+          var arr = tracks();
+          var t = arr[state.index];
+          if (t && t.dt && audio.duration > 0 && audio.duration * 1000 < t.dt * 0.8) {
+            elA.textContent = (t.artist || '未知歌手') + ' - ' + DATA[state.group].title + ' · 试听 ' + Math.round(audio.duration) + ' 秒';
+          }
         });
         audio.addEventListener('timeupdate', function () {
           elCur.textContent = fmt(audio.currentTime);
