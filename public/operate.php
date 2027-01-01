@@ -25,6 +25,36 @@
                     <path d="M459.36 547.04a17.6 17.6 0 1 0 17.6 17.6 17.6 17.6 0 0 0-17.6-17.6zm-44.32 23.2a43.52 43.52 0 0 0-18.4 4.32A32 32 0 0 0 376 613.12a32 32 0 0 0 42.88 9.12 32 32 0 0 0 20.64-38.72 25.76 25.76 0 0 0-24.48-13.28z" fill="#F56467" />
                 </svg>
             </a>
+            <a href="javascript: void(0);" class="duy_share_qr_btn" title="二维码分享（手机扫码打开）">
+                <svg class="icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="30" height="30">
+                    <circle cx="512" cy="512" r="438.72" fill="#33C78C" />
+                    <rect x="300" y="300" width="140" height="140" rx="18" fill="#FFF" />
+                    <rect x="332" y="332" width="76" height="76" rx="10" fill="#33C78C" />
+                    <rect x="358" y="358" width="24" height="24" rx="5" fill="#FFF" />
+                    <rect x="584" y="300" width="140" height="140" rx="18" fill="#FFF" />
+                    <rect x="616" y="332" width="76" height="76" rx="10" fill="#33C78C" />
+                    <rect x="642" y="358" width="24" height="24" rx="5" fill="#FFF" />
+                    <rect x="300" y="584" width="140" height="140" rx="18" fill="#FFF" />
+                    <rect x="332" y="616" width="76" height="76" rx="10" fill="#33C78C" />
+                    <rect x="358" y="642" width="24" height="24" rx="5" fill="#FFF" />
+                    <rect x="584" y="584" width="60" height="60" rx="8" fill="#FFF" />
+                    <rect x="664" y="584" width="60" height="60" rx="8" fill="#FFF" />
+                    <rect x="584" y="664" width="60" height="60" rx="8" fill="#FFF" />
+                    <rect x="664" y="664" width="26" height="26" rx="5" fill="#FFF" />
+                    <rect x="700" y="700" width="24" height="24" rx="5" fill="#FFF" />
+                </svg>
+            </a>
+            <a href="javascript: void(0);" class="duy_share_mobile_btn" title="分享到手机">
+                <svg class="icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="30" height="30">
+                    <circle cx="512" cy="512" r="438.72" fill="#4C9BF3" />
+                    <rect x="352" y="288" width="206" height="344" rx="36" fill="#FFF" />
+                    <rect x="378" y="348" width="154" height="212" rx="6" fill="#4C9BF3" />
+                    <rect x="430" y="316" width="50" height="14" rx="7" fill="#4C9BF3" />
+                    <circle cx="455" cy="596" r="17" fill="#4C9BF3" />
+                    <path d="M700 148l42 76h-84z" fill="#FFF" />
+                    <rect x="682" y="216" width="36" height="180" rx="10" fill="#FFF" />
+                </svg>
+            </a>
             <!-- 
                 @杜恒：如果你有海报插件，将下面的注释解开，通过点击下方的图标调用生成海报
                 <a href="javascript: void(0);" title="生成海报分享">
@@ -37,3 +67,10 @@
         </div>
     </div>
 </div>
+<script>
+  /* 分享增强（二维码 / 分享到手机）所需数据，交给 assets/js/duy.share.js 使用 */
+  window.DUY_SHARE = {
+    url: <?php echo json_encode($this->permalink, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>,
+    title: <?php echo json_encode($this->title, JSON_UNESCAPED_UNICODE); ?>
+  };
+</script>

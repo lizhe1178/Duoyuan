@@ -1,0 +1,113 @@
+/* ==========================================================================
+   多元主题 · 文章页左侧章节导航（文章目录）
+   --------------------------------------------------------------------------
+   - 只在 ≥1200px 出现，跟 .joe_main 同一行，靠 sticky 吸顶
+   - 配色全部用 Joe 的 CSS 变量，深色模式自动跟随
+   - 开关 / 标题 / 层级 / 最少标题数在后台「文章设置」里
+   ========================================================================== */
+
+.duy_toc {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .duy_toc {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 190px;
+    width: 190px;
+    margin: 15px 18px 0 0;
+    padding: 14px 12px 12px;
+    align-self: flex-start;
+    position: -webkit-sticky;
+    position: sticky;
+    top: 75px;
+    max-height: calc(100vh - 95px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border-radius: var(--radius-wrap);
+    background: var(--background);
+    box-shadow: var(--box-shadow);
+  }
+}
+@media (min-width: 1400px) {
+  .duy_toc {
+    flex-basis: 208px;
+    width: 208px;
+  }
+}
+.duy_toc__hd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--classC);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--main);
+}
+.duy_toc__hd svg {
+  flex: 0 0 auto;
+  color: var(--theme);
+}
+.duy_toc__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.duy_toc__item {
+  margin: 0;
+}
+.duy_toc__item > a {
+  position: relative;
+  display: block;
+  padding: 6px 8px 6px 13px;
+  border-radius: var(--radius-inner);
+  color: var(--routine);
+  transition: color .25s ease, background .25s ease;
+  overflow-wrap: anywhere;
+}
+.duy_toc__item > a::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background .25s ease;
+}
+.duy_toc__item > a:hover {
+  color: var(--theme);
+  background: var(--classD);
+}
+.duy_toc__item.is-active > a {
+  color: var(--theme);
+  background: var(--classD);
+  font-weight: 600;
+}
+.duy_toc__item.is-active > a::before {
+  background: var(--theme);
+}
+.duy_toc__item--h3 > a {
+  padding-left: 24px;
+  font-size: 12.5px;
+  color: var(--minor);
+}
+.duy_toc__item--h4 > a {
+  padding-left: 34px;
+  font-size: 12px;
+  color: var(--minor);
+}
+.duy_toc__item--h3.is-active > a,
+.duy_toc__item--h4.is-active > a {
+  color: var(--theme);
+}
+/* 目录里被点击跳转的标题留一点上边距，避免标题贴住吸顶导航 */
+.duy_toc-target {
+  scroll-margin-top: 82px;
+}
