@@ -13,6 +13,23 @@
   <link href="<?php _getAssets('assets/css/joe.post.min.css'); ?>" rel="stylesheet">
   <script src="<?php _getAssets('assets/js/joe.post_page.min.js'); ?>"></script>
   <script src="<?php _getAssets('assets/js/joe.code-block.js'); ?>"></script>
+  <?php /* 分享增强：本地二维码库 + 二维码/手机分享脚本（不依赖任何外部接口） */ ?>
+  <link href="<?php _getAssets('assets/css/duy.share.css'); ?>" rel="stylesheet">
+  <script src="<?php _getAssets('assets/lib/qrcode@1.0.0/qrcode.min.js'); ?>"></script>
+  <script src="<?php _getAssets('assets/js/duy.share.js'); ?>" defer></script>
+  <?php
+  /* 1.4.0 文章页左侧章节导航：目录内容由 duy.toc.js 从正文的 H2/H3 自动抓取生成
+     这里只输出外壳，开着才输出；关闭时连 CSS 空隙都不占 */
+  $duyTocOn    = _getMultiOption('JDY_Toc', 'on') !== 'off';
+  $duyTocTitle = trim((string) _getMultiOption('JDY_TocTitle', '文章目录'));
+  if ($duyTocTitle === '') $duyTocTitle = '文章目录';
+  $duyTocDepth = (string) _getMultiOption('JDY_TocDepth', '23');
+  $duyTocMin   = (string) _getMultiOption('JDY_TocMin', '2');
+  if ($duyTocOn) :
+  ?>
+    <link href="<?php _getAssets('assets/css/duy.toc.css'); ?>" rel="stylesheet">
+    <script src="<?php echo _getAssets('assets/js/duy.toc.js', false) . '?v=' . (@filemtime(__DIR__ . '/assets/js/duy.toc.js') ?: _getVersion()) ?>" defer></script>
+  <?php endif; ?>
 </head>
 
 <body>
@@ -37,6 +54,17 @@
       </ul>
     </div>
     <div class="joe_container">
+      <?php if ($duyTocOn) : ?>
+        <nav class="duy_toc" id="duy-toc" data-depth="<?php echo htmlspecialchars($duyTocDepth, ENT_QUOTES, 'UTF-8'); ?>" data-min="<?php echo htmlspecialchars($duyTocMin, ENT_QUOTES, 'UTF-8'); ?>">
+          <div class="duy_toc__hd">
+            <svg class="icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="15" height="15" aria-hidden="true">
+              <path d="M128 256h768v64H128zM128 480h768v64H128zM128 704h512v64H128z" fill="currentColor" />
+            </svg>
+            <span><?php echo htmlspecialchars($duyTocTitle, ENT_QUOTES, 'UTF-8'); ?></span>
+          </div>
+          <ol class="duy_toc__list" id="duy-toc-list"></ol>
+        </nav>
+      <?php endif; ?>
       <div class="joe_main joe_post">
         <div class="joe_detail" data-cid="<?php echo $this->cid ?>">
           <?php $this->need('public/batten.php'); ?>
